@@ -1,0 +1,79 @@
+name: Windows smoke test
+
+# Automated startup/window/security/single-instance/shutdown checks for the
+# Electron app on a Windows runner. A green run does NOT prove visual
+# transparency or real desktop behaviour on a physical PC.
+
+on:
+  push:
+    branches:
+      - phase-1-task-1-windows-test
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Show environment
+        shell: pwsh
+        run: |
+          node --version
+          npm --version
+          npm ls electron --depth=0
+          [System.Environment]::OSVersion.VersionString
+          Add-Type -AssemblyName System.Windows.Forms
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen
+          "Primary screen: $($screen.Bounds.Width)x$($screen.Bounds.Height), working area: $($screen.WorkingArea.Width)x$($screen.WorkingArea.Height)"
+
+      - name: Run Electron smoke test
+        env:
+          DASH_EXPECT_PLATFORM: win32
+          DASH_SMOKE_OUT: ${{ github.workspace }}\test-output
+        run: node .github/scripts/run-smoke.js
+
+      - name: Check for leftover Electron processes
+        if: always()
+        shell: pwsh
+        run: |
+          # Best effort: child processes of the test carry a --user-data-dir under %TEMP%\dash-smoke-*.
+          $left = @(Get-CimInstance Win32_Process -Filter "Name='electron.exe'" |
+            Where-Object { $_.CommandLine -like '*dash-smoke-*' })
+          $line = "Leftover electron.exe processes from the smoke test: $($left.Count)"
+          Write-Host $line
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "`n$line (best-effort check)"
+          if ($left.Count -gt 0) {
+            $left | ForEach-Object { Write-Host "  PID $($_.ProcessId): $($_.CommandLine)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            exit 1
+          }
+
+      - name: Upload test results and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke-results
+          path: test-output/
+          if-no-files-found: warn
+          retention-days: 14
