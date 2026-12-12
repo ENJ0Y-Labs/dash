@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "electron .",
-    "dev": "electron ."
+    "dev": "electron .",
+    "test": "node --test"
   },
   "devDependencies": {
     "electron": "^45.7.0"
