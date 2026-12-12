@@ -7,7 +7,7 @@ name: Windows smoke test
 on:
   push:
     branches:
-      - phase-1-task-1-windows-test
+      - phase-1-task-1-app-origin-csp
   pull_request:
     branches:
       - main
