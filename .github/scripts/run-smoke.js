@@ -126,32 +126,56 @@ async function main() {
   }
 
   const all = [...primaryResults.checks, ...driverChecks];
-  const counts = { PASS: 0, FAIL: 0, SKIP: 0, INFO: 0 };
+  const counts = { PASS: 0, FAIL: 0, XFAIL: 0, SKIP: 0, INFO: 0 };
   for (const item of all) counts[item.status] = (counts[item.status] || 0) + 1;
 
   fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify({ meta: primaryResults.meta, counts, checks: all }, null, 2));
 
-  const icon = { PASS: "PASS", FAIL: "**FAIL**", SKIP: "SKIP", INFO: "INFO" };
   const esc = (text) => String(text).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  const table = (items) => [
+    "| Check | Detail |",
+    "| --- | --- |",
+    ...items.map((item) => `| ${esc(item.name)} | ${esc(item.detail)} |`),
+    ""
+  ];
+  const byStatus = (status) => all.filter((item) => item.status === status);
+  const display = primaryResults.meta.display;
   const lines = [
     "## Dash - Windows smoke test",
     "",
-    `**${counts.PASS} passed, ${counts.FAIL} failed, ${counts.SKIP} skipped, ${counts.INFO} informational**`,
+    `**${counts.PASS} passed, ${counts.FAIL} failed, ${counts.XFAIL} known gap(s), ${counts.SKIP} skipped (need a physical PC), ${counts.INFO} informational**`,
     "",
-    `Environment: ${primaryResults.meta.platform || "?"} ${primaryResults.meta.arch || ""} (${primaryResults.meta.osRelease || "?"}), Electron ${primaryResults.meta.electron || "?"}, display ${primaryResults.meta.display ? `${primaryResults.meta.display.bounds.width}x${primaryResults.meta.display.bounds.height} @${primaryResults.meta.display.scaleFactor}x` : "?"}`,
-    "",
-    "| Status | Check | Detail |",
-    "| --- | --- | --- |",
-    ...all.map((item) => `| ${icon[item.status] || item.status} | ${esc(item.name)} | ${esc(item.detail)} |`),
-    "",
-    "> **What this run does not prove.** A passing run shows that the window is created and configured as expected and that the single-instance and shutdown logic work on a Windows runner. It does **not** prove the window is visually transparent on a real desktop, that it stays above other applications, that it is hidden from the taskbar, or that placement and DPI scaling are right on your monitor. Those need a physical Windows PC. The captured PNGs are for human review only.",
+    `Environment: ${primaryResults.meta.platform || "?"} ${primaryResults.meta.arch || ""} (${primaryResults.meta.osRelease || "?"}), Electron ${primaryResults.meta.electron || "?"}, display ${display ? `${display.bounds.width}x${display.bounds.height} @${display.scaleFactor}x` : "?"}`,
     ""
   ];
+  if (counts.FAIL > 0) lines.push("### FAILED checks", "", ...table(byStatus("FAIL")));
+  if (counts.XFAIL > 0) {
+    lines.push(
+      "### Known gaps (expected failures, do not fail the build)",
+      "",
+      "The check ran and the gap is still present. It flips to PASS by itself once the fix lands.",
+      "",
+      ...table(byStatus("XFAIL"))
+    );
+  }
+  lines.push(
+    "### Skipped: NOT verified here, needs your physical Windows PC",
+    "",
+    ...table(byStatus("SKIP")),
+    "### Informational (no pass/fail judgement)",
+    "",
+    ...table(byStatus("INFO")),
+    `### Passed (${counts.PASS})`,
+    "",
+    ...table(byStatus("PASS")),
+    "> **What this run does not prove.** A passing run shows that the window is created and configured as expected and that the single-instance and shutdown logic work on a Windows runner. It does **not** prove the window is visually transparent on a real desktop, that it stays above other applications, that it is hidden from the taskbar, or that placement and DPI scaling are right on your monitor. Those need a physical Windows PC. The captured PNGs are for human review only.",
+    ""
+  );
   const summary = lines.join("\n");
   fs.writeFileSync(path.join(outDir, "summary.md"), summary);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
 
-  console.log(`\nResult: ${counts.PASS} passed, ${counts.FAIL} failed, ${counts.SKIP} skipped, ${counts.INFO} informational`);
+  console.log(`\nResult: ${counts.PASS} passed, ${counts.FAIL} failed, ${counts.XFAIL} known gap(s), ${counts.SKIP} skipped, ${counts.INFO} informational`);
   killTree(primary);
   fs.rmSync(userDataDir, { recursive: true, force: true });
   process.exit(counts.FAIL > 0 ? 1 : 0);

@@ -234,20 +234,39 @@ async function run() {
     );
   }
 
-  // Known gap: Chromium does not emit will-navigate for renderer-initiated
-  // navigation to about:blank, so the guard in main.js cannot block it.
-  // Recorded for information (and the page is restored afterwards).
-  win.webContents.executeJavaScript("window.location.href = 'about:blank'; 0");
-  await sleep(1000);
-  const aboutBlankNavigated = win.webContents.getURL() !== urlBefore;
-  record(
-    "navigation-about-blank",
-    "Navigation to about:blank (known gap in the will-navigate guard)",
-    "INFO",
-    aboutBlankNavigated ? "NOT blocked; page navigated to about:blank (no remote content reachable)" : "blocked"
-  );
-  if (aboutBlankNavigated) {
-    await win.webContents.loadURL(urlBefore);
+  // about: navigations. Chromium does not emit will-navigate or will-frame-navigate
+  // for renderer-initiated navigation to about:blank / about:srcdoc (and rewrites
+  // chrome:// and view-source: targets to about:blank#blocked), so a will-navigate
+  // guard alone cannot stop them. These are KNOWN GAPS: the check runs every time,
+  // reports XFAIL while the gap exists, and flips to PASS by itself once main.js
+  // keeps the window on the app page (then delete the id from KNOWN_GAPS).
+  const KNOWN_GAPS = new Set([
+    "navigation-blocked-about-blank",
+    "navigation-blocked-about-srcdoc",
+    "navigation-blocked-internal-scheme"
+  ]);
+  const aboutTargets = [
+    { id: "navigation-blocked-about-blank", url: "about:blank", label: "about:blank" },
+    { id: "navigation-blocked-about-srcdoc", url: "about:srcdoc", label: "about:srcdoc" },
+    { id: "navigation-blocked-internal-scheme", url: "chrome://gpu", label: "chrome:// URL (Chromium rewrites it to about:blank#blocked)" }
+  ];
+  for (const target of aboutTargets) {
+    win.webContents.executeJavaScript(`window.location.href = ${JSON.stringify(target.url)}; 0`).catch(() => {});
+    await sleep(1500);
+    const currentUrl = win.webContents.getURL();
+    const stayed = currentUrl === urlBefore;
+    const name = `Window stays on the app page after navigating to ${target.label}`;
+    if (stayed) {
+      record(target.id, name, "PASS", "app page still loaded 1.5s after the attempt");
+    } else {
+      record(target.id, name, KNOWN_GAPS.has(target.id) ? "XFAIL" : "FAIL", `page navigated to ${currentUrl}`);
+      try {
+        await win.webContents.loadURL(urlBefore);
+      } catch (error) {
+        record("restore-page", "App page restored after about: probe", "FAIL", error.message);
+      }
+      await sleep(300);
+    }
   }
 
   // ---- Informational: transparency evidence (NOT proof of desktop behaviour) ----
