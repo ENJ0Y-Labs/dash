@@ -1,0 +1,332 @@
+"use strict";
+
+// CI smoke-test harness. Run as Electron's main script:
+//   electron .github/scripts/smoke-main.js --user-data-dir=<dir>
+//
+// It loads the real electron/main.js unmodified, then inspects the window it
+// creates from inside the main process and writes primary-results.json.
+// It is test tooling only and is not part of the shipped app.
+
+const { app, BrowserWindow, screen, desktopCapturer } = require("electron");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const repoRoot = path.resolve(__dirname, "../..");
+const outDir = process.env.DASH_SMOKE_OUT;
+if (!outDir) {
+  console.error("DASH_SMOKE_OUT is required");
+  process.exit(2);
+}
+const resultsFile = path.join(outDir, "primary-results.json");
+const readyFile = path.join(outDir, "primary-ready");
+
+const EXPECTED = { width: 240, height: 260, margin: 24, positionTolerance: 2 };
+
+const checks = [];
+let secondInstanceCount = 0;
+let windowAllClosedSeen = false;
+
+function record(id, name, status, detail = "") {
+  checks.push({ id, name, status, detail: String(detail) });
+  console.log(`[smoke] ${status.padEnd(5)} ${id} - ${name}${detail ? ` (${detail})` : ""}`);
+  // Flush after every check so a hang later (for example a shutdown that never
+  // completes) cannot lose the results gathered so far.
+  try {
+    writeResults();
+  } catch {
+    /* results are best effort until the final write */
+  }
+}
+
+function check(id, name, condition, detail = "") {
+  record(id, name, condition ? "PASS" : "FAIL", detail);
+  return Boolean(condition);
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const pathToFileUrl = (p) => require("node:url").pathToFileURL(p).href;
+
+async function waitFor(fn, timeoutMs, stepMs = 100) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const value = await fn();
+    if (value) return value;
+    await sleep(stepMs);
+  }
+  return null;
+}
+
+function writeResults(extra = {}) {
+  let display = null;
+  try {
+    const primary = screen.getPrimaryDisplay();
+    display = { bounds: primary.bounds, workArea: primary.workArea, scaleFactor: primary.scaleFactor };
+  } catch {
+    /* screen is unavailable before the app is ready */
+  }
+  const meta = {
+    platform: process.platform,
+    arch: process.arch,
+    osRelease: os.release(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    display,
+    ...extra
+  };
+  fs.writeFileSync(resultsFile, JSON.stringify({ meta, checks }, null, 2));
+}
+
+// Register before loading the app: the app's own 'window-all-closed' handler
+// calls app.quit(), which can emit 'quit' synchronously, so ours must run first.
+app.on("second-instance", () => {
+  secondInstanceCount += 1;
+});
+app.on("window-all-closed", () => {
+  windowAllClosedSeen = true;
+});
+
+// Load the real, unmodified application entry point.
+require(path.join(repoRoot, "electron/main.js"));
+app.on("quit", (_event, exitCode) => {
+  // The real app quits from its own 'window-all-closed' handler, so the event
+  // has already fired by the time we get here; record it before writing results.
+  check("window-all-closed", "'window-all-closed' fired after the window closed", windowAllClosedSeen);
+  record("app-quit", "App 'quit' event fired with exit code 0", exitCode === 0 ? "PASS" : "FAIL", `exitCode=${exitCode}`);
+  writeResults({ quitExitCode: exitCode });
+});
+
+// Safety net so a hang can never stall CI.
+setTimeout(() => {
+  record("watchdog", "Harness finished before its time limit", "FAIL", "timed out after 120s");
+  writeResults();
+  app.exit(2);
+}, 120000);
+
+async function run() {
+  await app.whenReady();
+
+  const expectPlatform = process.env.DASH_EXPECT_PLATFORM;
+  if (expectPlatform) {
+    check("platform", `Running on ${expectPlatform}`, process.platform === expectPlatform, `process.platform=${process.platform}`);
+  } else {
+    record("platform", "Platform recorded", "INFO", process.platform);
+  }
+  record("versions", "Runtime versions", "INFO", `electron ${process.versions.electron}, chrome ${process.versions.chrome}, node ${process.versions.node}`);
+
+  // ---- Startup and window creation ----
+  const win = await waitFor(() => BrowserWindow.getAllWindows()[0], 20000);
+  if (!check("window-created", "A BrowserWindow is created at startup", win)) {
+    throw new Error("No window was created");
+  }
+  check("window-count", "Exactly one window exists", BrowserWindow.getAllWindows().length === 1, `count=${BrowserWindow.getAllWindows().length}`);
+
+  const loaded = await waitFor(() => !win.webContents.isLoading(), 20000);
+  check("page-loaded", "Local page finished loading", loaded);
+
+  const visible = await waitFor(() => win.isVisible(), 20000);
+  check("window-visible", "Window becomes visible after first paint", visible);
+
+  const pageInfo = await win.webContents.executeJavaScript(
+    "JSON.stringify({ title: document.title, text: document.body.innerText.trim() })"
+  );
+  const page = JSON.parse(pageInfo);
+  check("page-content", "Renderer shows the Dash placeholder page", page.title === "Dash" && page.text.length > 0, `title=${page.title}`);
+
+  // ---- Dimensions and position ----
+  const bounds = win.getBounds();
+  check(
+    "dimensions",
+    `Window is ${EXPECTED.width}x${EXPECTED.height}`,
+    bounds.width === EXPECTED.width && bounds.height === EXPECTED.height,
+    `${bounds.width}x${bounds.height}`
+  );
+
+  const workArea = screen.getPrimaryDisplay().workArea;
+  const inside =
+    bounds.x >= workArea.x &&
+    bounds.y >= workArea.y &&
+    bounds.x + bounds.width <= workArea.x + workArea.width &&
+    bounds.y + bounds.height <= workArea.y + workArea.height;
+  check("inside-workarea", "Window lies inside the primary display work area", inside, `bounds=${JSON.stringify(bounds)} workArea=${JSON.stringify(workArea)}`);
+
+  const expectedX = workArea.x + workArea.width - EXPECTED.width - EXPECTED.margin;
+  const expectedY = workArea.y + workArea.height - EXPECTED.height - EXPECTED.margin;
+  check(
+    "position-bottom-right",
+    `Window sits bottom-right with a ${EXPECTED.margin}px margin`,
+    Math.abs(bounds.x - expectedX) <= EXPECTED.positionTolerance && Math.abs(bounds.y - expectedY) <= EXPECTED.positionTolerance,
+    `actual=(${bounds.x},${bounds.y}) expected=(${expectedX},${expectedY})`
+  );
+
+  // ---- Window flags ----
+  const content = win.getContentBounds();
+  check(
+    "frameless",
+    "Window is frameless (outer bounds equal content bounds)",
+    content.width === bounds.width && content.height === bounds.height && content.x === bounds.x && content.y === bounds.y,
+    `outer=${JSON.stringify(bounds)} content=${JSON.stringify(content)}`
+  );
+  check("always-on-top", "alwaysOnTop is enabled", win.isAlwaysOnTop());
+  check("not-resizable", "Window is not resizable", win.isResizable() === false);
+  // Electron on Linux reports isMaximizable() === true even with maximizable:false,
+  // so this is only enforced on Windows, the platform that matters here.
+  if (process.platform === "win32") {
+    check("not-maximizable", "Window is not maximizable", win.isMaximizable() === false, `isMaximizable=${win.isMaximizable()}`);
+  } else {
+    record("not-maximizable", "Window is not maximizable (not enforced off Windows)", "INFO", `isMaximizable=${win.isMaximizable()}`);
+  }
+  check("not-fullscreenable", "Window is not fullscreenable", win.isFullScreenable() === false);
+
+  // ---- Security settings ----
+  const prefs = win.webContents.getLastWebPreferences();
+  check("context-isolation", "contextIsolation is true", prefs.contextIsolation === true);
+  check("node-integration", "nodeIntegration is false", prefs.nodeIntegration === false);
+  check("sandbox", "sandbox is true", prefs.sandbox === true);
+  const exposure = JSON.parse(
+    await win.webContents.executeJavaScript(`JSON.stringify({
+      require: typeof require,
+      process: typeof process,
+      module: typeof module,
+      dash: typeof window.dash,
+      dashFrozen: typeof window.dash === "object" && window.dash !== null ? Object.isFrozen(window.dash) : null,
+      dashKeys: typeof window.dash === "object" && window.dash !== null ? Object.keys(window.dash).length : null
+    })`)
+  );
+  check(
+    "renderer-no-node",
+    "Renderer has no require, process or module",
+    exposure.require === "undefined" && exposure.process === "undefined" && exposure.module === "undefined",
+    JSON.stringify(exposure)
+  );
+  // Electron hides the preload path from getLastWebPreferences(), so prove the
+  // preload ran by observing the bridge it exposes.
+  check("preload-executed", "Existing preload ran (window.dash bridge exists)", exposure.dash === "object");
+  check(
+    "bridge-empty-frozen",
+    "window.dash bridge is a frozen, empty object",
+    exposure.dash === "object" && exposure.dashFrozen === true && exposure.dashKeys === 0
+  );
+
+  const popupResult = await win.webContents.executeJavaScript("window.open('about:blank') === null");
+  await sleep(500);
+  check(
+    "popup-denied",
+    "window.open is denied and creates no window",
+    popupResult === true && BrowserWindow.getAllWindows().length === 1,
+    `returnedNull=${popupResult} windows=${BrowserWindow.getAllWindows().length}`
+  );
+
+  const urlBefore = win.webContents.getURL();
+  const targets = [
+    { id: "navigation-blocked-https", url: "https://example.invalid/", label: "https:// URL" },
+    { id: "navigation-blocked-file", url: pathToFileUrl(path.join(repoRoot, "package.json")), label: "other file:// URL" }
+  ];
+  for (const target of targets) {
+    let events = 0;
+    const onNavigate = () => {
+      events += 1;
+    };
+    win.webContents.on("will-navigate", onNavigate);
+    win.webContents.executeJavaScript(`window.location.href = ${JSON.stringify(target.url)}; 0`);
+    await sleep(1000);
+    win.webContents.off("will-navigate", onNavigate);
+    check(
+      target.id,
+      `Navigation to a ${target.label} is blocked`,
+      win.webContents.getURL() === urlBefore && events >= 1,
+      `willNavigateEvents=${events} urlUnchanged=${win.webContents.getURL() === urlBefore}`
+    );
+  }
+
+  // about: navigations. Chromium does not emit will-navigate or will-frame-navigate
+  // for renderer-initiated navigation to about:blank / about:srcdoc (and rewrites
+  // chrome:// and view-source: targets to about:blank#blocked), so electron/main.js
+  // restores the app page after they load. These checks assert that recovery.
+  // An id listed in KNOWN_GAPS reports XFAIL instead of FAIL (currently none).
+  const KNOWN_GAPS = new Set([]);
+  const aboutTargets = [
+    { id: "navigation-blocked-about-blank", url: "about:blank", label: "about:blank" },
+    { id: "navigation-blocked-about-srcdoc", url: "about:srcdoc", label: "about:srcdoc" },
+    { id: "navigation-blocked-internal-scheme", url: "chrome://gpu", label: "chrome:// URL (Chromium rewrites it to about:blank#blocked)" }
+  ];
+  for (const target of aboutTargets) {
+    win.webContents.executeJavaScript(`window.location.href = ${JSON.stringify(target.url)}; 0`).catch(() => {});
+    await sleep(1500);
+    const currentUrl = win.webContents.getURL();
+    const stayed = currentUrl === urlBefore;
+    const name = `Window stays on the app page after navigating to ${target.label}`;
+    if (stayed) {
+      record(target.id, name, "PASS", "app page is loaded again 1.5s after the attempt");
+    } else {
+      record(target.id, name, KNOWN_GAPS.has(target.id) ? "XFAIL" : "FAIL", `page navigated to ${currentUrl}`);
+      try {
+        await win.webContents.loadURL(urlBefore);
+      } catch (error) {
+        record("restore-page", "App page restored after about: probe", "FAIL", error.message);
+      }
+      await sleep(300);
+    }
+  }
+
+  // ---- Informational: transparency evidence (NOT proof of desktop behaviour) ----
+  record("background-color", "BrowserWindow.getBackgroundColor()", "INFO", win.getBackgroundColor());
+  try {
+    const image = await win.webContents.capturePage();
+    fs.writeFileSync(path.join(outDir, "window-capture.png"), image.toPNG());
+    const bitmap = image.toBitmap();
+    record(
+      "renderer-alpha",
+      "Alpha of top-left pixel in renderer capture (0 = transparent page)",
+      "INFO",
+      `alpha=${bitmap.length >= 4 ? bitmap[3] : "n/a"} size=${image.getSize().width}x${image.getSize().height}`
+    );
+  } catch (error) {
+    record("renderer-alpha", "Renderer capture", "INFO", `capture failed: ${error.message}`);
+  }
+  try {
+    const display = screen.getPrimaryDisplay();
+    const thumbnailSize = {
+      width: Math.round(display.size.width * display.scaleFactor),
+      height: Math.round(display.size.height * display.scaleFactor)
+    };
+    const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize });
+    if (sources.length > 0) {
+      fs.writeFileSync(path.join(outDir, "desktop-capture.png"), sources[0].thumbnail.toPNG());
+      record("desktop-capture", "Desktop screenshot saved (for human review only)", "INFO", "desktop-capture.png");
+    } else {
+      record("desktop-capture", "Desktop screenshot", "INFO", "no screen sources returned");
+    }
+  } catch (error) {
+    record("desktop-capture", "Desktop screenshot", "INFO", `capture failed: ${error.message}`);
+  }
+
+  // ---- Not verifiable in CI ----
+  record("skip-taskbar", "skipTaskbar hides the taskbar entry", "SKIP", "Electron has no getter for skipTaskbar; check on a physical PC");
+  record("os-transparency", "OS composites the window as see-through", "SKIP", "needs a real desktop and a human looking at it");
+  record("topmost-over-apps", "Stays above other applications' windows", "SKIP", "needs real focus changes on a physical PC");
+  record("dpi-taskbar", "Placement with your taskbar, monitor and DPI scaling", "SKIP", "runner display differs from your PC");
+
+  // Tell the driver it can launch the second instance now.
+  fs.writeFileSync(readyFile, "ready");
+
+  // ---- Single instance ----
+  const gotSecond = await waitFor(() => secondInstanceCount >= 1, 60000);
+  check("second-instance-event", "First instance received 'second-instance' from the second launch", gotSecond, `count=${secondInstanceCount}`);
+  await sleep(500);
+  check("single-window-after-second", "Still exactly one window after second launch", BrowserWindow.getAllWindows().length === 1);
+
+  // ---- Clean shutdown ----
+  const closed = new Promise((resolve) => win.once("closed", () => resolve(true)));
+  win.close();
+  const closedSeen = await Promise.race([closed, sleep(10000).then(() => false)]);
+  check("window-closed", "Window 'closed' event fires", closedSeen);
+  // The real app then calls app.quit(); the 'quit' handler above records the exit code.
+}
+
+run().catch((error) => {
+  record("harness-exception", "Harness ran without throwing", "FAIL", error && error.stack ? error.stack : error);
+  writeResults();
+  app.exit(3);
+});
