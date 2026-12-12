@@ -72,15 +72,17 @@ function writeResults(extra = {}) {
   fs.writeFileSync(resultsFile, JSON.stringify({ meta, checks }, null, 2));
 }
 
-// Load the real, unmodified application entry point.
-require(path.join(repoRoot, "electron/main.js"));
-
+// Register before loading the app: the app's own 'window-all-closed' handler
+// calls app.quit(), which can emit 'quit' synchronously, so ours must run first.
 app.on("second-instance", () => {
   secondInstanceCount += 1;
 });
 app.on("window-all-closed", () => {
   windowAllClosedSeen = true;
 });
+
+// Load the real, unmodified application entry point.
+require(path.join(repoRoot, "electron/main.js"));
 app.on("quit", (_event, exitCode) => {
   // The real app quits from its own 'window-all-closed' handler, so the event
   // has already fired by the time we get here; record it before writing results.
