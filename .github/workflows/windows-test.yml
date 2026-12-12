@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - phase-1-task-1-windows-test
+      - phase-1-restoration-app-origin-csp
   pull_request:
     branches:
       - main

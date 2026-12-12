@@ -160,6 +160,26 @@ async function run() {
     JSON.stringify(page)
   );
 
+  // ---- app:// protocol handler and CSP security regression checks ----
+  const cspInfo = JSON.parse(await win.webContents.executeJavaScript(`JSON.stringify({
+    policy: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || "",
+    scripts: [...document.scripts].map((script) => script.src)
+  })`));
+  check(
+    "csp-deny-by-default",
+    "Renderer uses the approved deny-by-default CSP without data: sources",
+    cspInfo.policy === "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'",
+    cspInfo.policy
+  );
+  check(
+    "csp-local-script",
+    "Application JavaScript is loaded from the app origin",
+    cspInfo.scripts.length === 1 && cspInfo.scripts[0].startsWith("app://dash/"),
+    JSON.stringify(cspInfo.scripts)
+  );
+  const protocolChecks = require("./protocol-smoke");
+  await protocolChecks(record, repoRoot);
+
   // ---- Dimensions and position ----
   const bounds = win.getBounds();
   check(
@@ -246,8 +266,9 @@ async function run() {
 
   const urlBefore = win.webContents.getURL();
   const targets = [
-    { id: "navigation-blocked-https", url: "https://example.invalid/", label: "https:// URL" },
-    { id: "navigation-blocked-file", url: pathToFileUrl(path.join(repoRoot, "package.json")), label: "other file:// URL" }
+    { id: "navigation-blocked-https", url: "https://example.invalid/", label: "https:// URL", requireEvent: true },
+    { id: "navigation-blocked-file", url: pathToFileUrl(path.join(repoRoot, "package.json")), label: "other file:// URL", requireEvent: false },
+    { id: "navigation-blocked-app-port", url: "app://dash:8081/index.html", label: "app:// URL with a non-default port", requireEvent: true }
   ];
   for (const target of targets) {
     let events = 0;
@@ -258,11 +279,14 @@ async function run() {
     win.webContents.executeJavaScript(`window.location.href = ${JSON.stringify(target.url)}; 0`);
     await sleep(1000);
     win.webContents.off("will-navigate", onNavigate);
+    const remainedOnAppPage =
+      win.webContents.getURL() === urlBefore &&
+      win.webContents.getURL().startsWith("app://dash/");
     check(
       target.id,
       `Navigation to a ${target.label} is blocked`,
-      win.webContents.getURL() === urlBefore && events >= 1,
-      `willNavigateEvents=${events} urlUnchanged=${win.webContents.getURL() === urlBefore}`
+      remainedOnAppPage && (events >= 1 || target.requireEvent === false),
+      `willNavigateEvents=${events} urlUnchanged=${remainedOnAppPage}; file URLs may be rejected by Chromium before Electron emits will-navigate`
     );
   }
 
