@@ -128,11 +128,37 @@ async function run() {
   const visible = await waitFor(() => win.isVisible(), 20000);
   check("window-visible", "Window becomes visible after first paint", visible);
 
+  // The renderer is image-only, so body.innerText is intentionally empty.
+  // Verify the actual character asset instead of looking for placeholder text.
   const pageInfo = await win.webContents.executeJavaScript(
-    "JSON.stringify({ title: document.title, text: document.body.innerText.trim() })"
+    `JSON.stringify((() => {
+      const image = document.querySelector("#app .pet-image");
+      return {
+        title: document.title,
+        imageCount: document.querySelectorAll("#app .pet-image").length,
+        imageAlt: image?.alt ?? "",
+        imageSrc: image?.getAttribute("src") ?? "",
+        imageComplete: image?.complete ?? false,
+        imageNaturalWidth: image?.naturalWidth ?? 0,
+        imageNaturalHeight: image?.naturalHeight ?? 0
+      };
+    })())`
   );
   const page = JSON.parse(pageInfo);
-  check("page-content", "Renderer shows the Dash placeholder page", page.title === "Dash" && page.text.length > 0, `title=${page.title}`);
+  const characterVisible =
+    page.title === "Dash" &&
+    page.imageCount === 1 &&
+    page.imageAlt === "Dash, a sleeping calico cat" &&
+    page.imageSrc === "./assets/dash/sleeping.png" &&
+    page.imageComplete &&
+    page.imageNaturalWidth > 0 &&
+    page.imageNaturalHeight > 0;
+  check(
+    "page-content",
+    "Renderer displays the Dash sleeping character image",
+    characterVisible,
+    JSON.stringify(page)
+  );
 
   // ---- Dimensions and position ----
   const bounds = win.getBounds();
