@@ -82,6 +82,9 @@ app.on("window-all-closed", () => {
   windowAllClosedSeen = true;
 });
 app.on("quit", (_event, exitCode) => {
+  // The real app quits from its own 'window-all-closed' handler, so the event
+  // has already fired by the time we get here; record it before writing results.
+  check("window-all-closed", "'window-all-closed' fired after the window closed", windowAllClosedSeen);
   record("app-quit", "App 'quit' event fired with exit code 0", exitCode === 0 ? "PASS" : "FAIL", `exitCode=${exitCode}`);
   writeResults({ quitExitCode: exitCode });
 });
@@ -297,8 +300,6 @@ async function run() {
   win.close();
   const closedSeen = await Promise.race([closed, sleep(10000).then(() => false)]);
   check("window-closed", "Window 'closed' event fires", closedSeen);
-  const allClosed = await waitFor(() => windowAllClosedSeen, 5000);
-  check("window-all-closed", "'window-all-closed' fires after the window closes", allClosed);
   // The real app then calls app.quit(); the 'quit' handler above records the exit code.
 }
 
