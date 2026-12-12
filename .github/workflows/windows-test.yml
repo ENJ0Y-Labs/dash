@@ -54,6 +54,14 @@ jobs:
           DASH_SMOKE_OUT: ${{ github.workspace }}\test-output
         run: node .github/scripts/run-smoke.js
 
+      - name: Print smoke test results
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path test-output/summary.md) { Get-Content test-output/summary.md } else { Write-Host "No summary.md produced" }
+          Write-Host "`n--- primary.log (harness + Electron log) ---"
+          if (Test-Path test-output/primary.log) { Get-Content test-output/primary.log } else { Write-Host "No primary.log produced" }
+
       - name: Check for leftover Electron processes
         if: always()
         shell: pwsh
