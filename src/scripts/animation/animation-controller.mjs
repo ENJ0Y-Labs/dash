@@ -1,5 +1,3 @@
-"use strict";
-
 function isUsableFrameList(frames) {
   return Array.isArray(frames) &&
     frames.length > 0 &&
@@ -148,4 +146,4 @@ function createAnimationController({
   });
 }
 
-module.exports = { createAnimationController };
+export { createAnimationController };

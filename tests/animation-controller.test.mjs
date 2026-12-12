@@ -1,9 +1,8 @@
-"use strict";
-
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { createAnimationController } = require("../src/scripts/animation/animation-controller");
-const { createCharacterRenderer, DEFAULT_FALLBACK } = require("../src/scripts/animation/character-renderer");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { SLEEPING_IMAGE, animationDefinitions } from "../src/scripts/animation/animation-definitions.mjs";
+import { createAnimationController } from "../src/scripts/animation/animation-controller.mjs";
+import { createCharacterRenderer, DEFAULT_FALLBACK } from "../src/scripts/animation/character-renderer.mjs";
 
 class FakeScheduler {
   constructor() {
@@ -60,6 +59,14 @@ function makeController({ definitions = makeDefinitions(), scheduler = new FakeS
   });
   return { controller, scheduler, frames };
 }
+
+test("production definitions load as ES modules and reference only existing sleeping artwork", () => {
+  assert.equal(SLEEPING_IMAGE, "./assets/dash/sleeping.png");
+  assert.deepEqual(animationDefinitions.sleep.frames, [SLEEPING_IMAGE]);
+  assert.deepEqual(animationDefinitions.idle.frames, []);
+  assert.deepEqual(animationDefinitions.yawn.frames, []);
+  assert.deepEqual(animationDefinitions.stretch.frames, []);
+});
 
 test("initial state is sleep and displays its first frame", () => {
   const { controller, frames } = makeController();

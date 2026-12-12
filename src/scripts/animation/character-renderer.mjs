@@ -1,5 +1,3 @@
-"use strict";
-
 const DEFAULT_FALLBACK = "./assets/dash/sleeping.png";
 
 function createCharacterRenderer(imageElement, { fallbackPath = DEFAULT_FALLBACK } = {}) {
@@ -49,4 +47,4 @@ function createCharacterRenderer(imageElement, { fallbackPath = DEFAULT_FALLBACK
   });
 }
 
-module.exports = { createCharacterRenderer, DEFAULT_FALLBACK };
+export { createCharacterRenderer, DEFAULT_FALLBACK };

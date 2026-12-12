@@ -1,5 +1,3 @@
-"use strict";
-
 const SLEEPING_IMAGE = "./assets/dash/sleeping.png";
 
 // Animation artwork is intentionally not listed until real frames exist.
@@ -33,4 +31,4 @@ const animationDefinitions = Object.freeze({
   })
 });
 
-module.exports = { SLEEPING_IMAGE, animationDefinitions };
+export { SLEEPING_IMAGE, animationDefinitions };
