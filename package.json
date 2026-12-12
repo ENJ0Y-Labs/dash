@@ -9,6 +9,6 @@
     "dev": "electron ."
   },
   "devDependencies": {
-    "electron": "^39.0.0"
+    "electron": "^45.7.0"
   }
 }
