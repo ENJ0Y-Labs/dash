@@ -134,6 +134,26 @@ async function run() {
   const page = JSON.parse(pageInfo);
   check("page-content", "Renderer shows the Dash placeholder page", page.title === "Dash" && page.text.length > 0, `title=${page.title}`);
 
+  // ---- app:// protocol handler and CSP security regression checks ----
+  const cspInfo = JSON.parse(await win.webContents.executeJavaScript(`JSON.stringify({
+    policy: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || "",
+    scripts: [...document.scripts].map((script) => script.src)
+  })`));
+  check(
+    "csp-deny-by-default",
+    "Renderer uses the approved deny-by-default CSP without data: sources",
+    cspInfo.policy === "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'",
+    cspInfo.policy
+  );
+  check(
+    "csp-local-script",
+    "Application JavaScript is loaded from the app origin",
+    cspInfo.scripts.length === 1 && cspInfo.scripts[0].startsWith("app://dash/"),
+    JSON.stringify(cspInfo.scripts)
+  );
+  const protocolChecks = require("./protocol-smoke");
+  await protocolChecks(record, repoRoot);
+
   // ---- Dimensions and position ----
   const bounds = win.getBounds();
   check(
