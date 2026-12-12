@@ -4,6 +4,9 @@
   "private": true,
   "description": "A sleepy anime-style cat desktop companion.",
   "main": "electron/main.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "electron .",
     "dev": "electron ."
