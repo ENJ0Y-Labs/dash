@@ -24,13 +24,19 @@ const readyFile = path.join(outDir, "primary-ready");
 const EXPECTED = { width: 240, height: 260, margin: 24, positionTolerance: 2 };
 
 const checks = [];
-let resultsWritten = false;
 let secondInstanceCount = 0;
 let windowAllClosedSeen = false;
 
 function record(id, name, status, detail = "") {
   checks.push({ id, name, status, detail: String(detail) });
-  console.log(`[smoke] ${status.padEnd(4)} ${id} - ${name}${detail ? ` (${detail})` : ""}`);
+  console.log(`[smoke] ${status.padEnd(5)} ${id} - ${name}${detail ? ` (${detail})` : ""}`);
+  // Flush after every check so a hang later (for example a shutdown that never
+  // completes) cannot lose the results gathered so far.
+  try {
+    writeResults();
+  } catch {
+    /* results are best effort until the final write */
+  }
 }
 
 function check(id, name, condition, detail = "") {
@@ -52,9 +58,13 @@ async function waitFor(fn, timeoutMs, stepMs = 100) {
 }
 
 function writeResults(extra = {}) {
-  if (resultsWritten) return;
-  resultsWritten = true;
-  const primary = screen.getPrimaryDisplay();
+  let display = null;
+  try {
+    const primary = screen.getPrimaryDisplay();
+    display = { bounds: primary.bounds, workArea: primary.workArea, scaleFactor: primary.scaleFactor };
+  } catch {
+    /* screen is unavailable before the app is ready */
+  }
   const meta = {
     platform: process.platform,
     arch: process.arch,
@@ -62,11 +72,7 @@ function writeResults(extra = {}) {
     electron: process.versions.electron,
     chrome: process.versions.chrome,
     node: process.versions.node,
-    display: {
-      bounds: primary.bounds,
-      workArea: primary.workArea,
-      scaleFactor: primary.scaleFactor
-    },
+    display,
     ...extra
   };
   fs.writeFileSync(resultsFile, JSON.stringify({ meta, checks }, null, 2));
@@ -184,8 +190,8 @@ async function run() {
       process: typeof process,
       module: typeof module,
       dash: typeof window.dash,
-      dashFrozen: Object.isFrozen(window.dash),
-      dashKeys: Object.keys(window.dash).length
+      dashFrozen: typeof window.dash === "object" && window.dash !== null ? Object.isFrozen(window.dash) : null,
+      dashKeys: typeof window.dash === "object" && window.dash !== null ? Object.keys(window.dash).length : null
     })`)
   );
   check(
