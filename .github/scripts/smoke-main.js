@@ -26,6 +26,7 @@ const EXPECTED = { width: 240, height: 260, margin: 24, positionTolerance: 2 };
 const checks = [];
 let secondInstanceCount = 0;
 let windowAllClosedSeen = false;
+const rendererConsoleErrors = [];
 
 function record(id, name, status, detail = "") {
   checks.push({ id, name, status, detail: String(detail) });
@@ -87,7 +88,20 @@ app.on("window-all-closed", () => {
   windowAllClosedSeen = true;
 });
 
-// Load the real, unmodified application entry point.
+// Capture renderer console errors before the real app creates its window.
+app.on("web-contents-created", (_event, contents) => {
+  contents.on("console-message", (details) => {
+    if (details.level === "error") {
+      rendererConsoleErrors.push({
+        message: details.message,
+        sourceId: details.sourceId,
+        lineNumber: details.lineNumber
+      });
+    }
+  });
+});
+
+// Load the real application entry point.
 require(path.join(repoRoot, "electron/main.js"));
 app.on("quit", (_event, exitCode) => {
   // The real app quits from its own 'window-all-closed' handler, so the event
@@ -140,7 +154,9 @@ async function run() {
         imageSrc: image?.getAttribute("src") ?? "",
         imageComplete: image?.complete ?? false,
         imageNaturalWidth: image?.naturalWidth ?? 0,
-        imageNaturalHeight: image?.naturalHeight ?? 0
+        imageNaturalHeight: image?.naturalHeight ?? 0,
+        animationStatus: document.documentElement.dataset.dashAnimationStatus ?? "",
+        animationState: document.documentElement.dataset.dashAnimationState ?? ""
       };
     })())`
   );
@@ -160,10 +176,38 @@ async function run() {
     JSON.stringify(page)
   );
 
+  const animationInitialized = await waitFor(async () => {
+    try {
+      const raw = await win.webContents.executeJavaScript(`JSON.stringify({
+        status: document.documentElement.dataset.dashAnimationStatus ?? "",
+        state: document.documentElement.dataset.dashAnimationState ?? ""
+      })`);
+      const value = JSON.parse(raw);
+      return value.status ? value : null;
+    } catch {
+      return null;
+    }
+  }, 10000, 100);
+  check(
+    "renderer-animation-initialized",
+    "Browser ES modules initialize the animation controller in sleep state",
+    animationInitialized?.status === "initialized" && animationInitialized?.state === "sleep",
+    JSON.stringify(animationInitialized || { status: "missing", rendererConsoleErrors })
+  );
+  check(
+    "renderer-startup-no-console-errors",
+    "Renderer startup emits no JavaScript console errors",
+    rendererConsoleErrors.length === 0,
+    JSON.stringify(rendererConsoleErrors)
+  );
+
   // ---- app:// protocol handler and CSP security regression checks ----
   const cspInfo = JSON.parse(await win.webContents.executeJavaScript(`JSON.stringify({
     policy: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || "",
-    scripts: [...document.scripts].map((script) => script.src)
+    scripts: [...document.scripts].map((script) => ({
+      src: script.src,
+      type: script.type || "classic"
+    }))
   })`));
   check(
     "csp-deny-by-default",
@@ -174,7 +218,9 @@ async function run() {
   check(
     "csp-local-script",
     "Application JavaScript is loaded from the app origin",
-    cspInfo.scripts.length === 1 && cspInfo.scripts[0].startsWith("app://dash/"),
+    cspInfo.scripts.length === 1 &&
+      cspInfo.scripts[0].type === "module" &&
+      cspInfo.scripts[0].src.startsWith("app://dash/"),
     JSON.stringify(cspInfo.scripts)
   );
   const protocolChecks = require("./protocol-smoke");
