@@ -49,6 +49,14 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event) => event.preventDefault());
 
+  // Chromium never emits will-navigate for renderer-initiated about: navigations
+  // (about:blank, about:srcdoc), so put the app page back once one has loaded.
+  mainWindow.webContents.on("did-finish-load", () => {
+    if (mainWindow.webContents.getURL().startsWith("about:")) {
+      mainWindow.loadFile(path.join(__dirname, "../src/index.html")).catch(() => {});
+    }
+  });
+
   // Show only after the first paint to avoid a flash of an empty window.
   mainWindow.once("ready-to-show", () => mainWindow.show());
 

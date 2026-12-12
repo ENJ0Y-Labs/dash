@@ -242,15 +242,10 @@ async function run() {
 
   // about: navigations. Chromium does not emit will-navigate or will-frame-navigate
   // for renderer-initiated navigation to about:blank / about:srcdoc (and rewrites
-  // chrome:// and view-source: targets to about:blank#blocked), so a will-navigate
-  // guard alone cannot stop them. These are KNOWN GAPS: the check runs every time,
-  // reports XFAIL while the gap exists, and flips to PASS by itself once main.js
-  // keeps the window on the app page (then delete the id from KNOWN_GAPS).
-  const KNOWN_GAPS = new Set([
-    "navigation-blocked-about-blank",
-    "navigation-blocked-about-srcdoc",
-    "navigation-blocked-internal-scheme"
-  ]);
+  // chrome:// and view-source: targets to about:blank#blocked), so electron/main.js
+  // restores the app page after they load. These checks assert that recovery.
+  // An id listed in KNOWN_GAPS reports XFAIL instead of FAIL (currently none).
+  const KNOWN_GAPS = new Set([]);
   const aboutTargets = [
     { id: "navigation-blocked-about-blank", url: "about:blank", label: "about:blank" },
     { id: "navigation-blocked-about-srcdoc", url: "about:srcdoc", label: "about:srcdoc" },
@@ -263,7 +258,7 @@ async function run() {
     const stayed = currentUrl === urlBefore;
     const name = `Window stays on the app page after navigating to ${target.label}`;
     if (stayed) {
-      record(target.id, name, "PASS", "app page still loaded 1.5s after the attempt");
+      record(target.id, name, "PASS", "app page is loaded again 1.5s after the attempt");
     } else {
       record(target.id, name, KNOWN_GAPS.has(target.id) ? "XFAIL" : "FAIL", `page navigated to ${currentUrl}`);
       try {
