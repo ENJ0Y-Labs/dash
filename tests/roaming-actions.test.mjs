@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isTrustedRoamingDirectionRequest,
+  isTrustedRoamingReasonRequest,
   isTrustedRoamingNoPayloadAction
 } from "../electron/roaming-actions.cjs";
 
@@ -33,7 +34,16 @@ test("direction IPC rejects invalid values, malformed payloads and extra argumen
   assert.equal(isTrustedRoamingDirectionRequest(event, mainWindow, [1, 2]), false);
 });
 
-test("pause, resume and stop IPC accept no renderer-controlled payload", () => {
+test("pause and resume IPC accept only the fixed animation reason", () => {
+  const { mainWindow, event } = trustedContext();
+  assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, ["animation"]), true);
+  assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, []), false);
+  assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, ["drag"]), false);
+  assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, ["animation", "extra"]), false);
+  assert.equal(isTrustedRoamingReasonRequest(null, mainWindow, ["animation"]), false);
+});
+
+test("stop IPC accepts no renderer-controlled payload", () => {
   const { mainWindow, event } = trustedContext();
   assert.equal(isTrustedRoamingNoPayloadAction(event, mainWindow, []), true);
   assert.equal(isTrustedRoamingNoPayloadAction(event, mainWindow, [1]), false);

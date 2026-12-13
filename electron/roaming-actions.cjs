@@ -11,6 +11,13 @@ function isTrustedRoamingDirectionRequest(event, mainWindow, args) {
     isTrustedDashSender(event, mainWindow);
 }
 
+function isTrustedRoamingReasonRequest(event, mainWindow, args) {
+  return Array.isArray(args) &&
+    args.length === 1 &&
+    args[0] === "animation" &&
+    isTrustedDashSender(event, mainWindow);
+}
+
 function isTrustedRoamingNoPayloadAction(event, mainWindow, args) {
   return Array.isArray(args) &&
     args.length === 0 &&
@@ -19,6 +26,7 @@ function isTrustedRoamingNoPayloadAction(event, mainWindow, args) {
 
 module.exports = {
   isTrustedRoamingDirectionRequest,
+  isTrustedRoamingReasonRequest,
   isTrustedRoamingNoPayloadAction,
   isValidRoamingDirection
 };

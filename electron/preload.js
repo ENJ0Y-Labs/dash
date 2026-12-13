@@ -38,12 +38,12 @@ function stopRoaming() {
 }
 
 function pauseRoaming() {
-  ipcRenderer.send("dash:pause-roaming");
+  ipcRenderer.send("dash:pause-roaming", "animation");
   return true;
 }
 
 function resumeRoaming() {
-  ipcRenderer.send("dash:resume-roaming");
+  ipcRenderer.send("dash:resume-roaming", "animation");
   return true;
 }
 

@@ -10,6 +10,7 @@ const { isTrustedNoPayloadAction } = require("./desktop-actions.cjs");
 const { createWindowRoamingController } = require("./window-roaming.cjs");
 const {
   isTrustedRoamingDirectionRequest,
+  isTrustedRoamingReasonRequest,
   isTrustedRoamingNoPayloadAction
 } = require("./roaming-actions.cjs");
 
@@ -160,7 +161,7 @@ function isCurrentTrustedSender(event, args) {
 function handleWindowDragStart(event, ...args) {
   if (!isCurrentTrustedSender(event, args) || !windowDragController ||
       !mainWindow || mainWindow.isDestroyed()) return;
-  windowRoamingController?.pause();
+  windowRoamingController?.pause("drag");
   windowRoamingController?.pause();
   windowDragController.end();
   windowDragController.begin();
@@ -175,7 +176,7 @@ function handleWindowDragMove(event, ...args) {
 function handleWindowDragEnd(event, ...args) {
   if (!isCurrentTrustedSender(event, args)) return;
   windowDragController?.end();
-  windowRoamingController?.resume();
+  windowRoamingController?.resume("drag");
 }
 
 function handleExitApp(event, ...args) {
@@ -198,14 +199,14 @@ function handleStopRoaming(event, ...args) {
   windowRoamingController?.stop();
 }
 
-function handlePauseRoaming(event, ...args) {
-  if (!isTrustedRoamingNoPayloadAction(event, mainWindow, args)) return;
-  windowRoamingController?.pause();
+function handlePauseRoaming(event, reason, ...args) {
+  if (!isTrustedRoamingReasonRequest(event, mainWindow, [reason, ...args])) return;
+  windowRoamingController?.pause(reason);
 }
 
-function handleResumeRoaming(event, ...args) {
-  if (!isTrustedRoamingNoPayloadAction(event, mainWindow, args)) return;
-  windowRoamingController?.resume();
+function handleResumeRoaming(event, reason, ...args) {
+  if (!isTrustedRoamingReasonRequest(event, mainWindow, [reason, ...args])) return;
+  windowRoamingController?.resume(reason);
 }
 
 function handleDragDiagnostic(event, request) {
