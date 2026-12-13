@@ -2,14 +2,19 @@ import { animationDefinitions } from "./animation/animation-definitions.mjs";
 import { createAnimationController } from "./animation/animation-controller.mjs";
 import { createCharacterRenderer } from "./animation/character-renderer.mjs";
 import { createCharacterInteractions } from "./animation/character-interactions.mjs";
+import { createContextMenu } from "./interaction/context-menu.mjs";
 
 const characterImage = document.querySelector(".pet-image");
+const contextMenuElement = document.querySelector("#dash-context-menu");
 const documentRoot = document.documentElement;
 let renderer;
+let controller;
+let interactions;
+let contextMenu;
 
 try {
-  if (!characterImage) {
-    throw new Error("Dash character image was not found");
+  if (!characterImage || !contextMenuElement) {
+    throw new Error("Dash character or context menu element was not found");
   }
 
   renderer = createCharacterRenderer(characterImage);
@@ -18,12 +23,15 @@ try {
   // remains visible while a requested frame is decoded, avoiding blank swaps.
   void renderer.preloadFrames(allFrames);
 
-  const controller = createAnimationController({
+  controller = createAnimationController({
     definitions: animationDefinitions,
     initialState: "sleep",
-    onFrame: (framePath) => renderer.showFrame(framePath)
+    onFrame: (framePath, state) => {
+      renderer.showFrame(framePath);
+      documentRoot.dataset.dashAnimationState = state;
+    }
   });
-  const interactions = createCharacterInteractions({
+  interactions = createCharacterInteractions({
     characterElement: characterImage,
     keyboardTarget: window,
     documentRef: document,
@@ -31,18 +39,29 @@ try {
     desktopBridge: window.dash,
     diagnosticsBridge: window.dashDiagnostics ?? null
   });
+  contextMenu = createContextMenu({
+    documentRef: document,
+    windowRef: window,
+    triggerElement: characterImage,
+    menuElement: contextMenuElement,
+    controller,
+    desktopBridge: window.dash
+  });
 
   // Observable startup state for the Windows smoke test; no renderer API is
   // exposed to the page or to untrusted content.
   documentRoot.dataset.dashAnimationStatus = "initialized";
-  documentRoot.dataset.dashAnimationState = controller.getCurrentState();
 
   window.addEventListener("pagehide", () => {
+    contextMenu.destroy();
     interactions.destroy();
     controller.destroy();
     renderer.destroy();
   }, { once: true });
 } catch (error) {
+  contextMenu?.destroy();
+  interactions?.destroy();
+  controller?.destroy();
   renderer?.destroy();
   documentRoot.dataset.dashAnimationStatus = "failed";
   console.error("Dash animation initialization failed:", error);
