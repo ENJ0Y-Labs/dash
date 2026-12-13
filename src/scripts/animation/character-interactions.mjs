@@ -15,7 +15,16 @@ function isEditableElement(element) {
     ));
 }
 
+// Phase 3.1 ordinary dragging keeps its original six CSS-pixel Euclidean threshold.
 const DRAG_THRESHOLD = 6;
+
+// Phase 3.2 thresholds are CSS pixels, not physical display pixels. See
+// docs/phase-3.2-character-petting.md for rationale and boundary-case tests.
+const PETTING_AXIS_LOCK_THRESHOLD = 6;
+const PETTING_MIN_OUTWARD_TRAVEL = 18;
+const PETTING_MIN_REVERSAL_TRAVEL = 12;
+const PETTING_MIN_PATH_LENGTH = 36;
+
 let diagnosticDragSequence = 0;
 
 function createCharacterInteractions({
@@ -54,6 +63,13 @@ function createCharacterInteractions({
   let suppressNextClick = false;
 
   function handleCharacterClick(event) {
+    // Shift-click is reserved for petting, including a stroke too short to qualify.
+    if (event?.shiftKey === true) {
+      suppressNextClick = false;
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      return;
+    }
     if (suppressNextClick) {
       suppressNextClick = false;
       event?.preventDefault?.();
@@ -110,7 +126,6 @@ function createCharacterInteractions({
           clientY: Number.isFinite(event?.clientY) ? event.clientY : 0,
           movementX: Number.isFinite(event?.movementX) ? event.movementX : 0,
           movementY: Number.isFinite(event?.movementY) ? event.movementY : 0,
-          // Relative deltas are intentionally no longer sent to the main process.
           sentDeltaX: 0,
           sentDeltaY: 0,
           sentMoveRequest: moveRequestSent
@@ -121,28 +136,87 @@ function createCharacterInteractions({
     }
   }
 
+  function showPettingResponse() {
+    characterElement.classList?.remove("is-petted");
+    void characterElement.offsetWidth;
+    characterElement.classList?.add("is-petted");
+  }
+
+  function handlePettingMove(state, event) {
+    if (state.phase === "cancelled" || state.phase === "completed") return;
+    if (event.shiftKey !== true) {
+      state.phase = "cancelled";
+      return;
+    }
+
+    const deltaX = event.clientX - state.lastX;
+    const deltaY = event.clientY - state.lastY;
+    state.pathLength += Math.hypot(deltaX, deltaY);
+
+    const fromStartX = event.clientX - state.startX;
+    const fromStartY = event.clientY - state.startY;
+    if (!state.axis &&
+        Math.hypot(fromStartX, fromStartY) >= PETTING_AXIS_LOCK_THRESHOLD) {
+      state.axis = Math.abs(fromStartX) >= Math.abs(fromStartY) ? "x" : "y";
+      const initialDelta = state.axis === "x" ? fromStartX : fromStartY;
+      state.direction = Math.sign(initialDelta);
+    }
+
+    if (state.axis) {
+      const coordinate = state.axis === "x" ? event.clientX : event.clientY;
+      const startCoordinate = state.axis === "x" ? state.startX : state.startY;
+      const outwardTravel = (coordinate - startCoordinate) * state.direction;
+      state.maxOutwardTravel = Math.max(state.maxOutwardTravel, outwardTravel);
+      const reversalTravel = state.maxOutwardTravel - outwardTravel;
+      state.phase = "stroking";
+
+      if (state.maxOutwardTravel >= PETTING_MIN_OUTWARD_TRAVEL &&
+          reversalTravel >= PETTING_MIN_REVERSAL_TRAVEL &&
+          state.pathLength >= PETTING_MIN_PATH_LENGTH) {
+        state.phase = "completed";
+        showPettingResponse();
+      }
+    }
+
+    state.lastX = event.clientX;
+    state.lastY = event.clientY;
+    event.preventDefault?.();
+  }
+
   function handlePointerDown(event) {
     if (destroyed || pointerState || event.button !== 0 || event.isPrimary === false) return;
     if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
 
     suppressNextClick = false;
+    const isPettingGesture = event.shiftKey === true && event.pointerType === "mouse";
     const pointerId = Number.isFinite(event.pointerId) ? event.pointerId : 1;
     pointerState = {
       pointerId,
-      dragId: diagnosticsBridge
+      state: isPettingGesture ? "petting-pending" : "drag-pending",
+      dragId: !isPettingGesture && diagnosticsBridge
         ? "drag-" + Date.now() + "-" + (++diagnosticDragSequence)
         : null,
       startX: event.clientX,
       startY: event.clientY,
-      dragging: false
+      lastX: event.clientX,
+      lastY: event.clientY,
+      axis: null,
+      direction: 0,
+      maxOutwardTravel: 0,
+      pathLength: 0,
+      phase: "pending"
     };
 
-    recordDiagnostic(pointerState, "pointerdown", event);
+    if (isPettingGesture) {
+      suppressNextClick = true;
+      event.preventDefault?.();
+    } else {
+      recordDiagnostic(pointerState, "pointerdown", event);
+    }
 
     try {
       characterElement.setPointerCapture?.(pointerId);
     } catch {
-      // Pointer capture can fail if the pointer is no longer active.
       pointerState = null;
     }
   }
@@ -152,19 +226,30 @@ function createCharacterInteractions({
     if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
 
     const state = pointerState;
-    if (!state.dragging) {
+    if (state.state.startsWith("petting-")) {
+      handlePettingMove(state, event);
+      if (state.phase === "stroking" || state.phase === "completed") {
+        state.state = "petting-" + state.phase;
+      } else if (state.phase === "cancelled") {
+        state.state = "petting-cancelled";
+      }
+      return;
+    }
+
+    if (state.state === "drag-pending") {
       const distance = Math.hypot(
         event.clientX - state.startX,
         event.clientY - state.startY
       );
       if (distance < DRAG_THRESHOLD) return;
 
-      state.dragging = true;
+      state.state = "dragging";
       characterElement.classList?.add("is-dragging");
       desktopBridge?.beginWindowDrag();
       recordDiagnostic(state, "drag-start", event);
     }
 
+    if (state.state !== "dragging") return;
     event.preventDefault?.();
     recordDiagnostic(state, "before-move", event, Boolean(desktopBridge));
     desktopBridge?.moveWindowDrag();
@@ -174,13 +259,25 @@ function createCharacterInteractions({
   function finishPointer(event) {
     if (!pointerState || event.pointerId !== pointerState.pointerId) return;
     const state = pointerState;
-    recordDiagnostic(state, event.type, event);
-    if (state.dragging) {
+    const isPettingGesture = state.state.startsWith("petting-");
+
+    if (!isPettingGesture) recordDiagnostic(state, event.type, event);
+
+    if (state.state === "dragging") {
       suppressNextClick = true;
       desktopBridge?.endWindowDrag();
+    } else if (isPettingGesture) {
+      suppressNextClick = event.type === "pointerup";
     }
+
     pointerState = null;
     characterElement.classList?.remove("is-dragging");
+  }
+
+  function handlePettingAnimationEnd(event) {
+    if (event.animationName === "dash-pet-response") {
+      characterElement.classList?.remove("is-petted");
+    }
   }
 
   function handleKeydown(event) {
@@ -198,9 +295,7 @@ function createCharacterInteractions({
         controller.playOnce("stretch");
         break;
       case "z":
-        if (controller.getCurrentState() !== "sleep") {
-          controller.requestState("sleep");
-        }
+        if (controller.getCurrentState() !== "sleep") controller.requestState("sleep");
         break;
       default:
         break;
@@ -213,21 +308,35 @@ function createCharacterInteractions({
   characterElement.addEventListener("pointerup", finishPointer);
   characterElement.addEventListener("pointercancel", finishPointer);
   characterElement.addEventListener("lostpointercapture", finishPointer);
+  characterElement.addEventListener("animationend", handlePettingAnimationEnd);
+  characterElement.addEventListener("animationcancel", handlePettingAnimationEnd);
   keyboardTarget.addEventListener("keydown", handleKeydown);
 
   return Object.freeze({
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (pointerState?.dragging) desktopBridge?.endWindowDrag();
+      const activePointer = pointerState;
       pointerState = null;
+      if (activePointer?.state === "dragging") desktopBridge?.endWindowDrag();
+      if (activePointer) {
+        try {
+          characterElement.releasePointerCapture?.(activePointer.pointerId);
+        } catch {
+          // Capture may already have been released or cancelled by the browser.
+        }
+      }
+      suppressNextClick = false;
       characterElement.classList?.remove("is-dragging");
+      characterElement.classList?.remove("is-petted");
       characterElement.removeEventListener("click", handleCharacterClick);
       characterElement.removeEventListener("pointerdown", handlePointerDown);
       characterElement.removeEventListener("pointermove", handlePointerMove);
       characterElement.removeEventListener("pointerup", finishPointer);
       characterElement.removeEventListener("pointercancel", finishPointer);
       characterElement.removeEventListener("lostpointercapture", finishPointer);
+      characterElement.removeEventListener("animationend", handlePettingAnimationEnd);
+      characterElement.removeEventListener("animationcancel", handlePettingAnimationEnd);
       keyboardTarget.removeEventListener("keydown", handleKeydown);
     }
   });

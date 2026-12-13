@@ -22,7 +22,23 @@ class FakeScheduler {
 }
 
 class FakeEventTarget {
-  constructor() { this.listeners = new Map(); }
+  constructor() {
+    this.listeners = new Map();
+    this.classes = new Set();
+    this.classList = {
+      add: (name) => this.classes.add(name),
+      remove: (name) => this.classes.delete(name),
+      contains: (name) => this.classes.has(name)
+    };
+    this.capturedPointers = new Set();
+    this.releasedPointers = new Set();
+    this.offsetWidth = 256;
+  }
+  setPointerCapture(pointerId) { this.capturedPointers.add(pointerId); }
+  releasePointerCapture(pointerId) {
+    this.releasedPointers.add(pointerId);
+    this.capturedPointers.delete(pointerId);
+  }
   addEventListener(type, listener) {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
     this.listeners.get(type).add(listener);
@@ -36,7 +52,7 @@ class FakeEventTarget {
   listenerCount(type) { return this.listeners.get(type)?.size || 0; }
 }
 
-function setup() {
+function setup({ desktopBridge = null } = {}) {
   const scheduler = new FakeScheduler();
   const frames = [];
   const controller = createAnimationController({
@@ -51,7 +67,8 @@ function setup() {
     characterElement,
     keyboardTarget,
     documentRef,
-    controller
+    controller,
+    desktopBridge
   });
   return {
     scheduler,
@@ -194,5 +211,135 @@ test("interaction listeners are removed when the page is destroyed", () => {
   state.interactions.destroy();
   assert.equal(state.characterElement.listenerCount("click"), 0);
   assert.equal(state.keyboardTarget.listenerCount("keydown"), 0);
+  state.controller.destroy();
+});
+
+
+function pointerEvent(type, overrides = {}) {
+  return {
+    type, pointerId: 1, pointerType: "mouse", button: 0, isPrimary: true,
+    clientX: 10, clientY: 10, shiftKey: false, defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+    stopPropagation() { this.propagationStopped = true; },
+    ...overrides
+  };
+}
+
+test("ordinary dragging retains the six-pixel threshold and native bridge lifecycle", () => {
+  const calls = [];
+  const state = setup({
+    desktopBridge: {
+      beginWindowDrag() { calls.push("begin"); },
+      moveWindowDrag() { calls.push("move"); },
+      endWindowDrag() { calls.push("end"); }
+    }
+  });
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown"));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 15 }));
+  assert.deepEqual(calls, []);
+  assert.equal(state.characterElement.classList.contains("is-dragging"), false);
+
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16 }));
+  assert.deepEqual(calls, ["begin", "move"]);
+  assert.equal(state.characterElement.classList.contains("is-dragging"), true);
+  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 16 }));
+  assert.deepEqual(calls, ["begin", "move", "end"]);
+  assert.equal(state.characterElement.classList.contains("is-dragging"), false);
+  state.characterElement.dispatch("click", { shiftKey: false });
+  assert.equal(state.controller.getCurrentState(), "sleep");
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("Shift plus left mouse back-and-forth stroke triggers only the CSS petting response", () => {
+  const calls = [];
+  const state = setup({
+    desktopBridge: {
+      beginWindowDrag() { calls.push("begin"); },
+      moveWindowDrag() { calls.push("move"); },
+      endWindowDrag() { calls.push("end"); }
+    }
+  });
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16, shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 36, shiftKey: true }));
+  assert.equal(state.characterElement.classList.contains("is-petted"), false);
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 14, shiftKey: true }));
+  assert.equal(state.characterElement.classList.contains("is-petted"), true);
+  assert.deepEqual(calls, []);
+  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 14, shiftKey: true }));
+  state.characterElement.dispatch("click", { shiftKey: false });
+  assert.equal(state.controller.getCurrentState(), "sleep");
+  state.characterElement.dispatch("animationend", { animationName: "dash-pet-response" });
+  assert.equal(state.characterElement.classList.contains("is-petted"), false);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("a short Shift stroke is cancelled without petting, dragging or click-to-yawn", () => {
+  const calls = [];
+  const state = setup({
+    desktopBridge: {
+      beginWindowDrag() { calls.push("begin"); },
+      moveWindowDrag() { calls.push("move"); },
+      endWindowDrag() { calls.push("end"); }
+    }
+  });
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 14, shiftKey: true }));
+  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 14, shiftKey: true }));
+  state.characterElement.dispatch("click", { shiftKey: false });
+  assert.equal(state.controller.getCurrentState(), "sleep");
+  assert.equal(state.characterElement.classList.contains("is-petted"), false);
+  assert.deepEqual(calls, []);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("releasing Shift during a petting stroke cancels it without falling back to dragging", () => {
+  const calls = [];
+  const state = setup({
+    desktopBridge: {
+      beginWindowDrag() { calls.push("begin"); },
+      moveWindowDrag() { calls.push("move"); },
+      endWindowDrag() { calls.push("end"); }
+    }
+  });
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 30, shiftKey: false }));
+  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 30, shiftKey: false }));
+  state.characterElement.dispatch("click", { shiftKey: false });
+  assert.equal(state.controller.getCurrentState(), "sleep");
+  assert.equal(state.characterElement.classList.contains("is-petted"), false);
+  assert.deepEqual(calls, []);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("pointer cancellation and lost capture clear an unfinished petting gesture", () => {
+  const state = setup();
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16, shiftKey: true }));
+  state.characterElement.dispatch("pointercancel", pointerEvent("pointercancel"));
+  assert.equal(state.characterElement.classList.contains("is-petted"), false);
+
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
+  state.characterElement.dispatch("lostpointercapture", pointerEvent("lostpointercapture"));
+  assert.equal(state.characterElement.classList.contains("is-petted"), false);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("renderer teardown releases pointer capture and removes petting listeners and styles", () => {
+  const state = setup();
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16, shiftKey: true }));
+  state.characterElement.classes.add("is-petted");
+  state.interactions.destroy();
+  assert.equal(state.characterElement.releasedPointers.has(1), true);
+  assert.equal(state.characterElement.classList.contains("is-petted"), false);
+  assert.equal(state.characterElement.listenerCount("animationend"), 0);
+  assert.equal(state.characterElement.listenerCount("pointermove"), 0);
+  assert.equal(state.characterElement.listenerCount("click"), 0);
   state.controller.destroy();
 });
