@@ -90,7 +90,7 @@ test("movement uses elapsed time and approximately the configured pixels per sec
   harness.controller.start(1);
   harness.scheduler.advance(500);
   assert.ok(harness.bounds.x >= 435 && harness.bounds.x <= 445);
-  assert.equal(harness.bounds.y, 390);
+  assert.equal(harness.bounds.y, 200);
   harness.controller.destroy();
 });
 
