@@ -19,6 +19,7 @@ let mainWindow = null;
 let contentRootRealPath = null;
 let diagnosticLogPath = null;
 let diagnosticWriteQueue = Promise.resolve();
+let diagnosticShutdownPending = false;
 function response(status, message, headers = {}) {
   return new Response(message, { status, headers: { "Cache-Control": "no-store", ...headers } });
 }
@@ -125,4 +126,10 @@ else {
     app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+  app.on("before-quit", (event) => {
+    if (!DRAG_DIAGNOSTICS_ENABLED || diagnosticShutdownPending) return;
+    event.preventDefault();
+    diagnosticShutdownPending = true;
+    diagnosticWriteQueue.finally(() => app.quit());
+  });
 }
