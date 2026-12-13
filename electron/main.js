@@ -7,6 +7,13 @@ const {
 } = require("./window-dragging.cjs");
 const { isValidDragDiagnostic } = require("./drag-diagnostics.cjs");
 const { isTrustedNoPayloadAction } = require("./desktop-actions.cjs");
+const {
+  createWindowRoamingController
+} = require("./window-roaming.cjs");
+const {
+  isTrustedRoamingDirectionRequest,
+  isTrustedRoamingNoPayloadAction
+} = require("./roaming-actions.cjs");
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "app",
@@ -41,6 +48,7 @@ let diagnosticLogPath = null;
 let diagnosticWriteQueue = Promise.resolve();
 let diagnosticShutdownPending = false;
 let windowDragController = null;
+let windowRoamingController = null;
 
 function response(status, message, headers = {}) {
   return new Response(message, {
@@ -153,6 +161,7 @@ function isCurrentTrustedSender(event, args) {
 function handleWindowDragStart(event, ...args) {
   if (!isCurrentTrustedSender(event, args) || !windowDragController ||
       !mainWindow || mainWindow.isDestroyed()) return;
+  windowRoamingController?.pause();
   windowDragController.end();
   windowDragController.begin();
 }
@@ -166,11 +175,37 @@ function handleWindowDragMove(event, ...args) {
 function handleWindowDragEnd(event, ...args) {
   if (!isCurrentTrustedSender(event, args)) return;
   windowDragController?.end();
+  windowRoamingController?.resume();
 }
 
 function handleExitApp(event, ...args) {
   if (!isTrustedNoPayloadAction(event, mainWindow, args)) return;
   app.quit();
+}
+
+function handleStartRoaming(event, direction, ...args) {
+  if (!isTrustedRoamingDirectionRequest(event, mainWindow, [direction, ...args])) return;
+  windowRoamingController?.start(direction);
+}
+
+function handleSetRoamingDirection(event, direction, ...args) {
+  if (!isTrustedRoamingDirectionRequest(event, mainWindow, [direction, ...args])) return;
+  windowRoamingController?.setDirection(direction);
+}
+
+function handleStopRoaming(event, ...args) {
+  if (!isTrustedRoamingNoPayloadAction(event, mainWindow, args)) return;
+  windowRoamingController?.stop();
+}
+
+function handlePauseRoaming(event, ...args) {
+  if (!isTrustedRoamingNoPayloadAction(event, mainWindow, args)) return;
+  windowRoamingController?.pause();
+}
+
+function handleResumeRoaming(event, ...args) {
+  if (!isTrustedRoamingNoPayloadAction(event, mainWindow, args)) return;
+  windowRoamingController?.resume();
 }
 
 function handleDragDiagnostic(event, request) {
@@ -224,6 +259,11 @@ ipcMain.on("dash:begin-window-drag", handleWindowDragStart);
 ipcMain.on("dash:move-window-drag", handleWindowDragMove);
 ipcMain.on("dash:end-window-drag", handleWindowDragEnd);
 ipcMain.on("dash:exit-app", handleExitApp);
+ipcMain.on("dash:start-roaming", handleStartRoaming);
+ipcMain.on("dash:set-roaming-direction", handleSetRoamingDirection);
+ipcMain.on("dash:stop-roaming", handleStopRoaming);
+ipcMain.on("dash:pause-roaming", handlePauseRoaming);
+ipcMain.on("dash:resume-roaming", handleResumeRoaming);
 if (DRAG_DIAGNOSTICS_ENABLED) {
   ipcMain.on("dash:drag-diagnostic", handleDragDiagnostic);
 }
@@ -260,6 +300,23 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true
     }
+  });
+
+  windowRoamingController = createWindowRoamingController({
+    getWindowBounds: () => mainWindow.getBounds(),
+    getPrimaryDisplayWorkArea: () => screen.getPrimaryDisplay().workArea,
+    setWindowPosition: (nextX, nextY) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setPosition(nextX, nextY, false);
+      }
+    },
+    onVisibilityChange: (hidden) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("dash:roaming-visibility", hidden);
+      }
+    },
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT
   });
 
   windowDragController = createWindowDragController({
@@ -308,6 +365,8 @@ function createWindow() {
   mainWindow.on("closed", () => {
     windowDragController?.end();
     windowDragController = null;
+    windowRoamingController?.destroy();
+    windowRoamingController = null;
     mainWindow = null;
   });
   mainWindow.loadURL("app://dash/index.html");

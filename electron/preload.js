@@ -20,11 +20,53 @@ function exitApp() {
   return true;
 }
 
+function startRoaming(direction) {
+  if (direction !== 1 && direction !== -1) return false;
+  ipcRenderer.send("dash:start-roaming", direction);
+  return true;
+}
+
+function setRoamingDirection(direction) {
+  if (direction !== 1 && direction !== -1) return false;
+  ipcRenderer.send("dash:set-roaming-direction", direction);
+  return true;
+}
+
+function stopRoaming() {
+  ipcRenderer.send("dash:stop-roaming");
+  return true;
+}
+
+function pauseRoaming() {
+  ipcRenderer.send("dash:pause-roaming");
+  return true;
+}
+
+function resumeRoaming() {
+  ipcRenderer.send("dash:resume-roaming");
+  return true;
+}
+
+function onRoamingVisibilityChanged(callback) {
+  if (typeof callback !== "function") return () => {};
+  const listener = (_event, hidden) => {
+    if (typeof hidden === "boolean") callback(hidden);
+  };
+  ipcRenderer.on("dash:roaming-visibility", listener);
+  return () => ipcRenderer.removeListener("dash:roaming-visibility", listener);
+}
+
 contextBridge.exposeInMainWorld("dash", Object.freeze({
   beginWindowDrag,
   moveWindowDrag,
   endWindowDrag,
-  exitApp
+  exitApp,
+  startRoaming,
+  setRoamingDirection,
+  stopRoaming,
+  pauseRoaming,
+  resumeRoaming,
+  onRoamingVisibilityChanged
 }));
 
 // Exposed only when the main process explicitly enables local development diagnostics.
