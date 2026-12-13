@@ -37,3 +37,23 @@ body {
 .pet-image.is-dragging {
   cursor: grabbing;
 }
+
+
+/* Phase 3.2: a brief visual response using the existing character artwork. */
+.pet-image.is-petted {
+  animation: dash-pet-response 360ms ease-out;
+  transform-origin: center 75%;
+}
+
+@keyframes dash-pet-response {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-3px) scale(1.015); }
+  68% { transform: translateY(1px) scale(0.995); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-image.is-petted {
+    animation-duration: 1ms;
+  }
+}
