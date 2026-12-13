@@ -137,6 +137,9 @@ function createAnimationController({
   }
 
   emitCurrentFrame(initialDefinition);
+  // Unlike later transitions, construction does not pass through
+  // startPersistent(). Start the initial looping state explicitly.
+  if (initialDefinition.loop) scheduleNext(initialDefinition);
 
   return Object.freeze({
     requestState,
