@@ -7,7 +7,7 @@ function validRecord() {
   return {
     dragId: "drag-1730000000000-1", event: "before-move",
     renderer: { timestamp: 42.5, viewport: { width: 240, height: 260 }, devicePixelRatio: 1.5, containerRect: { ...rect }, imageRect: { ...rect }, naturalImage: { width: 512, height: 512 }, computedTransform: "none" },
-    pointer: { clientX: 40, clientY: 50, movementX: 5, movementY: -2, sentDeltaX: 5, sentDeltaY: -2 }
+    pointer: { clientX: 40, clientY: 50, movementX: 5, movementY: -2, sentDeltaX: 0, sentDeltaY: 0, sentMoveRequest: false }
   };
 }
 test("accepts a bounded, correlated renderer diagnostic record", () => { assert.equal(isValidDragDiagnostic(validRecord()), true); });
@@ -46,7 +46,11 @@ test("diagnostic samples correlate drag phases and the exact movement deltas", (
   const controller = { getCurrentState: () => "sleep", playOnce() {}, requestState() {} };
   const interactions = createCharacterInteractions({
     characterElement: image, keyboardTarget: keyboard, documentRef, controller,
-    desktopBridge: { moveWindowBy: (x, y) => movements.push([x, y]) },
+    desktopBridge: {
+      beginWindowDrag: () => movements.push("begin"),
+      moveWindowDrag: () => movements.push("move"),
+      endWindowDrag: () => movements.push("end")
+    },
     diagnosticsBridge: { recordDragEvent: (record) => records.push(record) }
   });
   image.dispatch("pointerdown", { clientX: 10, clientY: 20 });
@@ -56,7 +60,8 @@ test("diagnostic samples correlate drag phases and the exact movement deltas", (
   assert.deepEqual(records.map((record) => record.event), ["pointerdown", "drag-start", "before-move", "after-move", "before-move", "after-move", "pointerup"]);
   assert.equal(new Set(records.map((record) => record.dragId)).size, 1);
   assert.equal(records.every(isValidDragDiagnostic), true);
-  assert.deepEqual(records.filter((record) => record.event === "before-move").map((record) => [record.pointer.sentDeltaX, record.pointer.sentDeltaY]), [[8, 0], [10, 5]]);
-  assert.deepEqual(movements, [[8, 0], [10, 5]]);
+  assert.deepEqual(records.filter((record) => record.event === "before-move").map((record) => record.pointer.sentMoveRequest), [true, true]);
+  assert.deepEqual(records.filter((record) => record.event === "before-move").map((record) => [record.pointer.sentDeltaX, record.pointer.sentDeltaY]), [[0, 0], [0, 0]]);
+  assert.deepEqual(movements, ["begin", "move", "move", "end"]);
   interactions.destroy();
 });

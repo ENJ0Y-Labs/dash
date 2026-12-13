@@ -16,7 +16,6 @@ function isEditableElement(element) {
 }
 
 const DRAG_THRESHOLD = 6;
-const MAX_MOVEMENT_DELTA = 200;
 let diagnosticDragSequence = 0;
 
 function createCharacterInteractions({
@@ -40,8 +39,11 @@ function createCharacterInteractions({
       typeof controller.requestState !== "function") {
     throw new TypeError("A compatible animation controller is required");
   }
-  if (desktopBridge !== null && typeof desktopBridge.moveWindowBy !== "function") {
-    throw new TypeError("The desktop bridge must provide moveWindowBy");
+  if (desktopBridge !== null &&
+      ["beginWindowDrag", "moveWindowDrag", "endWindowDrag"].some(
+        (method) => typeof desktopBridge[method] !== "function"
+      )) {
+    throw new TypeError("The desktop bridge must provide the window drag lifecycle methods");
   }
   if (diagnosticsBridge !== null && typeof diagnosticsBridge.recordDragEvent !== "function") {
     throw new TypeError("The diagnostics bridge must provide recordDragEvent");
@@ -62,7 +64,7 @@ function createCharacterInteractions({
     controller.playOnce("yawn");
   }
 
-  function recordDiagnostic(state, name, event, sentDeltaX = 0, sentDeltaY = 0) {
+  function recordDiagnostic(state, name, event, moveRequestSent = false) {
     if (!diagnosticsBridge) return;
 
     try {
@@ -108,8 +110,10 @@ function createCharacterInteractions({
           clientY: Number.isFinite(event?.clientY) ? event.clientY : 0,
           movementX: Number.isFinite(event?.movementX) ? event.movementX : 0,
           movementY: Number.isFinite(event?.movementY) ? event.movementY : 0,
-          sentDeltaX,
-          sentDeltaY
+          // Relative deltas are intentionally no longer sent to the main process.
+          sentDeltaX: 0,
+          sentDeltaY: 0,
+          sentMoveRequest: moveRequestSent
         }
       });
     } catch {
@@ -130,8 +134,6 @@ function createCharacterInteractions({
         : null,
       startX: event.clientX,
       startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
       dragging: false
     };
 
@@ -145,13 +147,6 @@ function createCharacterInteractions({
     }
   }
 
-  function sendMovement(deltaX, deltaY) {
-    if (!desktopBridge || (deltaX === 0 && deltaY === 0)) return;
-    const safeX = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaX));
-    const safeY = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaY));
-    desktopBridge.moveWindowBy(safeX, safeY);
-  }
-
   function handlePointerMove(event) {
     if (!pointerState || event.pointerId !== pointerState.pointerId) return;
     if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
@@ -163,28 +158,27 @@ function createCharacterInteractions({
         event.clientY - state.startY
       );
       if (distance < DRAG_THRESHOLD) return;
+
       state.dragging = true;
       characterElement.classList?.add("is-dragging");
+      desktopBridge?.beginWindowDrag();
       recordDiagnostic(state, "drag-start", event);
     }
 
     event.preventDefault?.();
-    const deltaX = event.clientX - state.lastX;
-    const deltaY = event.clientY - state.lastY;
-    const sentDeltaX = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaX));
-    const sentDeltaY = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaY));
-    recordDiagnostic(state, "before-move", event, sentDeltaX, sentDeltaY);
-    sendMovement(sentDeltaX, sentDeltaY);
-    state.lastX = event.clientX;
-    state.lastY = event.clientY;
-    recordDiagnostic(state, "after-move", event, sentDeltaX, sentDeltaY);
+    recordDiagnostic(state, "before-move", event, Boolean(desktopBridge));
+    desktopBridge?.moveWindowDrag();
+    recordDiagnostic(state, "after-move", event, Boolean(desktopBridge));
   }
 
   function finishPointer(event) {
     if (!pointerState || event.pointerId !== pointerState.pointerId) return;
     const state = pointerState;
     recordDiagnostic(state, event.type, event);
-    if (state.dragging) suppressNextClick = true;
+    if (state.dragging) {
+      suppressNextClick = true;
+      desktopBridge?.endWindowDrag();
+    }
     pointerState = null;
     characterElement.classList?.remove("is-dragging");
   }
@@ -225,6 +219,7 @@ function createCharacterInteractions({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if (pointerState?.dragging) desktopBridge?.endWindowDrag();
       pointerState = null;
       characterElement.classList?.remove("is-dragging");
       characterElement.removeEventListener("click", handleCharacterClick);

@@ -10,6 +10,7 @@ on:
       - phase-1-task-1-windows-test
       - phase-1-restoration-app-origin-csp
       - feature/phase-3.1-drag-diagnostics
+      - fix/phase-3.1-stable-dpi-drag
   pull_request:
     branches:
       - main

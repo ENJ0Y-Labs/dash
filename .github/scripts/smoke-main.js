@@ -255,36 +255,32 @@ async function run() {
     `actual=(${bounds.x},${bounds.y}) expected=(${expectedX},${expectedY})`
   );
 
-  // ---- Narrow preload bridge and native movement IPC ----
-  const movementBefore = win.getBounds();
-  const movementAccepted = await win.webContents.executeJavaScript("window.dash.moveWindowBy(17, 11)");
-  const movementAfter = await waitFor(() => {
-    const current = win.getBounds();
-    return current.x === movementBefore.x + 17 && current.y === movementBefore.y + 11
-      ? current
-      : null;
-  }, 3000, 50);
+  // ---- Narrow preload bridge and native drag lifecycle IPC ----
+  const boundsBeforeDrag = win.getBounds();
+  const dragStarted = await win.webContents.executeJavaScript("window.dash.beginWindowDrag()");
+  const stationaryMoveOne = await win.webContents.executeJavaScript("window.dash.moveWindowDrag()");
+  const stationaryMoveTwo = await win.webContents.executeJavaScript("window.dash.moveWindowDrag()");
+  const dragEnded = await win.webContents.executeJavaScript("window.dash.endWindowDrag()");
+  await sleep(150);
+  const boundsAfterDrag = win.getBounds();
   check(
-    "window-move-ipc",
-    "Scoped preload method moves the native window by the requested relative delta",
-    movementAccepted === true && Boolean(movementAfter),
-    JSON.stringify({ accepted: movementAccepted, before: movementBefore, after: win.getBounds() })
-  );
-  const invalidMovementRejected = await win.webContents.executeJavaScript(
-    "window.dash.moveWindowBy(201, 0) === false"
+    "window-drag-lifecycle",
+    "Scoped preload lifecycle methods accept start, move and end requests",
+    dragStarted === true && stationaryMoveOne === true && stationaryMoveTwo === true && dragEnded === true,
+    JSON.stringify({ dragStarted, stationaryMoveOne, stationaryMoveTwo, dragEnded })
   );
   check(
-    "window-move-invalid-delta",
-    "Preload bridge rejects movement deltas outside the safe bound",
-    invalidMovementRejected === true
+    "stationary-cursor-noop",
+    "Repeated movement requests with a stationary cursor do not move the window",
+    boundsAfterDrag.x === boundsBeforeDrag.x && boundsAfterDrag.y === boundsBeforeDrag.y,
+    JSON.stringify({ before: boundsBeforeDrag, after: boundsAfterDrag })
   );
-  if (movementAfter) {
-    await win.webContents.executeJavaScript("window.dash.moveWindowBy(-17, -11)");
-    await waitFor(() => {
-      const current = win.getBounds();
-      return current.x === movementBefore.x && current.y === movementBefore.y;
-    }, 3000, 50);
-  }
+  check(
+    "drag-size-stable",
+    "Window dimensions remain at the configured logical size throughout drag requests",
+    boundsAfterDrag.width === EXPECTED.width && boundsAfterDrag.height === EXPECTED.height,
+    JSON.stringify({ before: boundsBeforeDrag, after: boundsAfterDrag })
+  );
 
   // ---- Window flags ----
   const content = win.getContentBounds();
@@ -318,7 +314,9 @@ async function run() {
       dash: typeof window.dash,
       dashFrozen: typeof window.dash === "object" && window.dash !== null ? Object.isFrozen(window.dash) : null,
       dashKeys: typeof window.dash === "object" && window.dash !== null ? Object.keys(window.dash).length : null,
-      dashMoveWindowBy: typeof window.dash?.moveWindowBy,
+      dashBeginWindowDrag: typeof window.dash?.beginWindowDrag,
+      dashMoveWindowDrag: typeof window.dash?.moveWindowDrag,
+      dashEndWindowDrag: typeof window.dash?.endWindowDrag,
       dashDiagnostics: typeof window.dashDiagnostics,
       dashDiagnosticsFrozen: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.isFrozen(window.dashDiagnostics) : null,
       dashDiagnosticsKeys: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.keys(window.dashDiagnostics).length : null,
@@ -336,11 +334,13 @@ async function run() {
   check("preload-executed", "Existing preload ran (window.dash bridge exists)", exposure.dash === "object");
   check(
     "bridge-scoped-frozen",
-    "window.dash is frozen and exposes only the scoped movement method",
+    "window.dash is frozen and exposes only the three scoped drag lifecycle methods",
     exposure.dash === "object" &&
       exposure.dashFrozen === true &&
-      exposure.dashKeys === 1 &&
-      exposure.dashMoveWindowBy === "function",
+      exposure.dashKeys === 3 &&
+      exposure.dashBeginWindowDrag === "function" &&
+      exposure.dashMoveWindowDrag === "function" &&
+      exposure.dashEndWindowDrag === "function",
     JSON.stringify(exposure)
   );
 
@@ -367,7 +367,7 @@ async function run() {
       naturalImage: { width: 512, height: 512 },
       computedTransform: "none"
     },
-    pointer: { clientX: 20, clientY: 30, movementX: 0, movementY: 0, sentDeltaX: 0, sentDeltaY: 0 }
+    pointer: { clientX: 20, clientY: 30, movementX: 0, movementY: 0, sentDeltaX: 0, sentDeltaY: 0, sentMoveRequest: false }
   };
   const diagnosticAccepted = await win.webContents.executeJavaScript(
     "window.dashDiagnostics.recordDragEvent(" + JSON.stringify(diagnosticSample) + ")"
@@ -392,6 +392,9 @@ async function run() {
       diagnosticRecord?.event === "pointerdown" &&
       diagnosticRecord?.native?.bounds?.width === EXPECTED.width &&
       diagnosticRecord?.native?.bounds?.height === EXPECTED.height &&
+      diagnosticRecord?.native?.contentBounds?.width === EXPECTED.width &&
+      diagnosticRecord?.native?.contentBounds?.height === EXPECTED.height &&
+      (process.platform !== "win32" || diagnosticRecord?.native?.physicalBounds !== null) &&
       Number.isFinite(diagnosticRecord?.native?.display?.scaleFactor) &&
       diagnosticRecord?.native?.display?.workArea !== undefined &&
       diagnosticRecord?.renderer?.viewport?.width === EXPECTED.width &&
