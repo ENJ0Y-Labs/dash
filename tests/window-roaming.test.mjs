@@ -193,6 +193,23 @@ test("roaming remains suspended off the primary display and resumes after return
   harness.controller.destroy();
 });
 
+test("invalid window bounds and primary work areas are rejected before movement", () => {
+  const invalidBounds = createHarness();
+  invalidBounds.bounds = { ...invalidBounds.bounds, x: NaN };
+  assert.throws(() => invalidBounds.controller.start(1), /window bounds/);
+  invalidBounds.controller.destroy();
+
+  const invalidArea = createWindowRoamingController({
+    getWindowBounds: () => ({ x: 0, y: 0, width: 240, height: 260 }),
+    getPrimaryDisplayWorkArea: () => ({ x: 0, y: 0, width: 0, height: 800 }),
+    setWindowPosition() {},
+    width: 240,
+    height: 260
+  });
+  assert.throws(() => invalidArea.start(1), /work area/);
+  invalidArea.destroy();
+});
+
 test("invalid directions and invalid configuration are rejected", () => {
   const harness = createHarness();
   assert.equal(harness.controller.start(0), false);

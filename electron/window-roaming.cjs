@@ -257,6 +257,7 @@ function createWindowRoamingController({
     clearHiddenTimer();
     lastTickAt = null;
     hiddenRemainingMs = config.hiddenDurationMs;
+    reentering = false;
     setHidden(false);
     return true;
   }

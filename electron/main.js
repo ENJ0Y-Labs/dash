@@ -340,10 +340,18 @@ function createWindow() {
   });
 
   mainWindow.webContents.on("did-start-navigation", (_event, _url, _isInPlace, isMainFrame) => {
-    if (isMainFrame) windowDragController?.end();
+    if (!isMainFrame) return;
+    windowDragController?.end();
+    windowRoamingController?.stop();
   });
-  mainWindow.webContents.on("render-process-gone", () => windowDragController?.end());
-  mainWindow.webContents.on("destroyed", () => windowDragController?.end());
+  mainWindow.webContents.on("render-process-gone", () => {
+    windowDragController?.end();
+    windowRoamingController?.stop();
+  });
+  mainWindow.webContents.on("destroyed", () => {
+    windowDragController?.end();
+    windowRoamingController?.stop();
+  });
 
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event, navigationUrl) => {
