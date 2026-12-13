@@ -105,16 +105,17 @@ function createContextMenu({
   function handleContextMenu(event) {
     const isTrigger = event.target === triggerElement ||
       Boolean(triggerElement.contains?.(event.target));
-    if (!isTrigger) return;
+    const isMenu = Boolean(menuElement.contains?.(event.target));
+    if (!isTrigger && !isMenu) return;
     event.preventDefault?.();
     event.stopPropagation?.();
-    openAt(event.clientX, event.clientY);
+    if (isTrigger) openAt(event.clientX, event.clientY);
   }
 
   function handleOutsideClick(event) {
     if (!isOpen) return;
     if (menuElement.contains?.(event.target)) return;
-    close();
+    close({ restoreFocus: true });
   }
 
   function focusRelativeToCurrent(direction) {
@@ -242,6 +243,11 @@ function createContextMenu({
       if (destroyed) return;
       destroyed = true;
       close();
+      menuElement.hidden = true;
+      menuElement.setAttribute("aria-hidden", "true");
+      menuElement.style.left = "";
+      menuElement.style.top = "";
+      triggerElement.setAttribute("aria-expanded", "false");
       documentRef.removeEventListener("contextmenu", handleContextMenu);
       documentRef.removeEventListener("click", handleOutsideClick);
       documentRef.removeEventListener("keydown", handleKeydown);
