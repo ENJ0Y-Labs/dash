@@ -1,17 +1,17 @@
 name: Windows smoke test
 
-# Automated startup/window/security/single-instance/shutdown checks for the
-# Electron app on a Windows runner. A green run does NOT prove visual
-# transparency or real desktop behaviour on a physical PC.
+# Automated Electron startup/window/security checks. A green run does NOT prove physical desktop behaviour.
 
 on:
   push:
     branches:
       - phase-1-task-1-windows-test
       - phase-1-restoration-app-origin-csp
+      - feature/phase-3.1-drag-diagnostics
   pull_request:
     branches:
       - main
+      - feature/phase-3.1-window-dragging
   workflow_dispatch:
 
 permissions:
@@ -28,22 +28,17 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
-
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
-
       - name: Install dependencies
         run: npm ci
-
       - name: Run unit tests
         run: npm test
-
       - name: Audit dependencies
         run: npm audit
-
       - name: Show environment
         shell: pwsh
         run: |
@@ -54,36 +49,30 @@ jobs:
           Add-Type -AssemblyName System.Windows.Forms
           $screen = [System.Windows.Forms.Screen]::PrimaryScreen
           "Primary screen: $($screen.Bounds.Width)x$($screen.Bounds.Height), working area: $($screen.WorkingArea.Width)x$($screen.WorkingArea.Height)"
-
       - name: Run Electron smoke test
         env:
           DASH_EXPECT_PLATFORM: win32
           DASH_SMOKE_OUT: ${{ github.workspace }}\test-output
         run: node .github/scripts/run-smoke.js
-
       - name: Print smoke test results
         if: always()
         shell: pwsh
         run: |
           if (Test-Path test-output/summary.md) { Get-Content test-output/summary.md } else { Write-Host "No summary.md produced" }
-          Write-Host "`n--- primary.log (harness + Electron log) ---"
+          Write-Host "\`n--- primary.log (harness + Electron log) ---"
           if (Test-Path test-output/primary.log) { Get-Content test-output/primary.log } else { Write-Host "No primary.log produced" }
-
       - name: Check for leftover Electron processes
         if: always()
         shell: pwsh
         run: |
-          # Best effort: child processes of the test carry a --user-data-dir under %TEMP%\dash-smoke-*.
-          $left = @(Get-CimInstance Win32_Process -Filter "Name='electron.exe'" |
-            Where-Object { $_.CommandLine -like '*dash-smoke-*' })
+          $left = @(Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | Where-Object { $_.CommandLine -like '*dash-smoke-*' })
           $line = "Leftover electron.exe processes from the smoke test: $($left.Count)"
           Write-Host $line
-          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "`n$line (best-effort check)"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "\`n$line (best-effort check)"
           if ($left.Count -gt 0) {
             $left | ForEach-Object { Write-Host "  PID $($_.ProcessId): $($_.CommandLine)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
             exit 1
           }
-
       - name: Upload test results and logs
         if: always()
         uses: actions/upload-artifact@v7
