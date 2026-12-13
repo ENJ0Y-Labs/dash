@@ -74,10 +74,11 @@ const expectedFrames = {
   idle: Array.from({ length: 6 }, (_, i) => `./assets/dash/idle/idle_${String(i + 1).padStart(2, "0")}.png`),
   sleep: Array.from({ length: 4 }, (_, i) => `./assets/dash/sleeping/sleep_${String(i + 1).padStart(2, "0")}.png`),
   yawn: Array.from({ length: 6 }, (_, i) => `./assets/dash/yawning/yawn_${String(i + 1).padStart(2, "0")}.png`),
-  stretch: Array.from({ length: 7 }, (_, i) => `./assets/dash/stretching/stretch_${String(i + 1).padStart(2, "0")}.png`)
+  stretch: Array.from({ length: 7 }, (_, i) => `./assets/dash/stretching/stretch_${String(i + 1).padStart(2, "0")}.png`),
+  walk: Array.from({ length: 8 }, (_, i) => `./assets/dash/walking/walk_${String(i + 1).padStart(2, "0")}.png`)
 };
 
-test("production definitions reference the four ordered animation sequences", () => {
+test("production definitions reference the five ordered animation sequences", () => {
   assert.equal(SLEEPING_IMAGE, "./assets/dash/sleeping.png");
   for (const [state, paths] of Object.entries(expectedFrames)) {
     assert.deepEqual(animationDefinitions[state].frames, paths);
@@ -86,10 +87,12 @@ test("production definitions reference the four ordered animation sequences", ()
   assert.equal(animationDefinitions.sleep.frames.length, 4);
   assert.equal(animationDefinitions.yawn.frames.length, 6);
   assert.equal(animationDefinitions.stretch.frames.length, 7);
-  assert.equal(Object.values(expectedFrames).flat().length, 23);
+  assert.equal(animationDefinitions.walk.frames.length, 8);
+  assert.equal(animationDefinitions.walk.frameDurationMs, 120);
+  assert.equal(Object.values(expectedFrames).flat().length, 31);
 });
 
-test("all 23 expected PNG files exist, decode as PNGs and retain transparent backgrounds", async () => {
+test("all 31 expected PNG files exist, decode as PNGs and retain transparent backgrounds", async () => {
   const allDimensions = new Map();
   let frameCount = 0;
 
@@ -121,11 +124,13 @@ test("all 23 expected PNG files exist, decode as PNGs and retain transparent bac
     allDimensions.set(state, [...dimensions][0]);
   }
 
-  assert.equal(frameCount, 23);
+  assert.equal(frameCount, 31);
   const idleFiles = (await readdir(path.join(assetRoot, "idle"))).filter((name) => name.endsWith(".png"));
   const stretchFiles = (await readdir(path.join(assetRoot, "stretching"))).filter((name) => name.endsWith(".png"));
+  const walkFiles = (await readdir(path.join(assetRoot, "walking"))).filter((name) => name.endsWith(".png"));
   assert.deepEqual(idleFiles.sort(), expectedFrames.idle.map((p) => path.basename(p)).sort());
   assert.deepEqual(stretchFiles.sort(), expectedFrames.stretch.map((p) => path.basename(p)).sort());
+  assert.deepEqual(walkFiles.sort(), expectedFrames.walk.map((p) => path.basename(p)).sort());
 });
 
 test("sleep starts immediately and loops through its four frames", () => {
@@ -153,24 +158,72 @@ test("idle loops continuously through all six frames at a consistent interval", 
   controller.destroy();
 });
 
-test("yawn plays exactly six frames once and returns to idle", () => {
+test("walking loops through all eight frames in filename order", () => {
+  const { controller, scheduler, frames } = makeController();
+  assert.equal(controller.requestState("walk"), true);
+  for (let i = 0; i < 9; i += 1) {
+    assert.equal(scheduler.runNext(), animationDefinitions.walk.frameDurationMs);
+  }
+  assert.deepEqual(frames.slice(1).map((item) => item.frame), [
+    ...expectedFrames.walk, expectedFrames.walk[0], expectedFrames.walk[1]
+  ]);
+  assert.equal(controller.getCurrentState(), "walk");
+  controller.destroy();
+});
+
+test("yawn plays exactly six frames once and returns to walking", () => {
   const { controller, scheduler, frames } = makeController();
   assert.equal(controller.playOnce("yawn"), true);
   for (let i = 0; i < 6; i += 1) scheduler.runNext();
-  assert.equal(controller.getCurrentState(), "idle");
+  assert.equal(controller.getCurrentState(), "walk");
   assert.deepEqual(frames.slice(1, 7).map((item) => item.frame), expectedFrames.yawn);
-  assert.equal(frames.at(-1).frame, expectedFrames.idle[0]);
+  assert.equal(frames.at(-1).frame, expectedFrames.walk[0]);
   assert.equal(scheduler.activeCount, 1);
   controller.destroy();
 });
 
-test("stretch plays exactly seven frames once and returns to idle", () => {
+test("stretch plays exactly seven frames once and returns to walking", () => {
   const { controller, scheduler, frames } = makeController();
   assert.equal(controller.playOnce("stretch"), true);
   for (let i = 0; i < 7; i += 1) scheduler.runNext();
-  assert.equal(controller.getCurrentState(), "idle");
+  assert.equal(controller.getCurrentState(), "walk");
   assert.deepEqual(frames.slice(1, 8).map((item) => item.frame), expectedFrames.stretch);
-  assert.equal(frames.at(-1).frame, expectedFrames.idle[0]);
+  assert.equal(frames.at(-1).frame, expectedFrames.walk[0]);
+  controller.destroy();
+});
+
+test("animation pause and resume suspend timers without losing the current state", () => {
+  const { controller, scheduler, frames } = makeController();
+  controller.requestState("walk");
+  const count = frames.length;
+  assert.equal(controller.pause(), true);
+  assert.equal(scheduler.activeCount, 0);
+  assert.equal(controller.pause(), false);
+  assert.equal(controller.resume(), true);
+  assert.equal(scheduler.activeCount, 1);
+  scheduler.runNext();
+  assert.equal(frames.length, count + 1);
+  controller.destroy();
+});
+
+test("state changes are reported once for transitions and one-shot completion", () => {
+  const states = [];
+  const scheduler = new FakeScheduler();
+  const controller = createAnimationController({
+    definitions: animationDefinitions,
+    scheduler,
+    onFrame() {},
+    onStateChange: (state, previous) => states.push({ state, previous })
+  });
+  controller.requestState("walk");
+  controller.playOnce("yawn");
+  for (let i = 0; i < 6; i += 1) scheduler.runNext();
+  assert.deepEqual(states, [
+    { state: "sleep", previous: null },
+    { state: "walk", previous: "sleep" },
+    { state: "yawn", previous: "walk" },
+    { state: "walk", previous: "yawn" }
+  ]);
   controller.destroy();
 });
 

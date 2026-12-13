@@ -20,19 +20,25 @@ const animationDefinitions = Object.freeze({
     frameDurationMs: 700,
     loop: true
   }),
+  walk: Object.freeze({
+    type: "persistent",
+    frames: numberedFrames("walking", "walk", 8),
+    frameDurationMs: 120,
+    loop: true
+  }),
   yawn: Object.freeze({
     type: "one-shot",
     frames: numberedFrames("yawning", "yawn", 6),
     frameDurationMs: 140,
     loop: false,
-    nextState: "idle"
+    nextState: "walk"
   }),
   stretch: Object.freeze({
     type: "one-shot",
     frames: numberedFrames("stretching", "stretch", 7),
     frameDurationMs: 140,
     loop: false,
-    nextState: "idle"
+    nextState: "walk"
   })
 });
 

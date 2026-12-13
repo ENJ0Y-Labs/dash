@@ -8,6 +8,7 @@ function createAnimationController({
   definitions,
   onFrame,
   initialState = "sleep",
+  onStateChange = () => {},
   scheduler = {
     setTimeout: (callback, delay) => globalThis.setTimeout(callback, delay),
     clearTimeout: (timerId) => globalThis.clearTimeout(timerId)
@@ -18,6 +19,9 @@ function createAnimationController({
   }
   if (typeof onFrame !== "function") {
     throw new TypeError("onFrame must be a function");
+  }
+  if (typeof onStateChange !== "function") {
+    throw new TypeError("onStateChange must be a function");
   }
   if (!scheduler || typeof scheduler.setTimeout !== "function" ||
       typeof scheduler.clearTimeout !== "function") {
@@ -35,6 +39,7 @@ function createAnimationController({
   let activeTimer = null;
   let generation = 0;
   let playingOneShot = false;
+  let paused = false;
   let destroyed = false;
 
   function cancelTimer() {
@@ -51,7 +56,7 @@ function createAnimationController({
   }
 
   function scheduleNext(definition) {
-    if (destroyed || !definition.loop && definition.type !== "one-shot") return;
+    if (destroyed || paused || !definition.loop && definition.type !== "one-shot") return;
 
     const playbackGeneration = generation;
     const delay = Number.isFinite(definition.frameDurationMs) && definition.frameDurationMs >= 0
@@ -73,9 +78,11 @@ function createAnimationController({
     if (!hasFrames && !allowMissingFrames) return false;
 
     cancelTimer();
+    const previousState = currentState;
     currentState = stateName;
     frameIndex = 0;
     playingOneShot = false;
+    if (previousState !== currentState) onStateChange(currentState, previousState);
     emitCurrentFrame(definition);
 
     if (hasFrames && definition.loop) scheduleNext(definition);
@@ -121,22 +128,43 @@ function createAnimationController({
     if (!nextDefinition || nextDefinition.type !== "persistent") return false;
 
     cancelTimer();
+    const previousState = currentState;
     currentState = stateName;
     frameIndex = 0;
     playingOneShot = true;
+    if (previousState !== currentState) onStateChange(currentState, previousState);
     emitCurrentFrame(definition);
     scheduleNext(definition);
+    return true;
+  }
+
+  function pause() {
+    if (destroyed || paused) return false;
+    paused = true;
+    cancelTimer();
+    return true;
+  }
+
+  function resume() {
+    if (destroyed || !paused) return false;
+    paused = false;
+    const definition = definitions[currentState];
+    if (definition && (definition.loop || definition.type === "one-shot")) {
+      scheduleNext(definition);
+    }
     return true;
   }
 
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    paused = false;
     playingOneShot = false;
     cancelTimer();
   }
 
   emitCurrentFrame(initialDefinition);
+  onStateChange(currentState, null);
   // Unlike later transitions, construction does not pass through
   // startPersistent(). Start the initial looping state explicitly.
   if (initialDefinition.loop) scheduleNext(initialDefinition);
@@ -145,6 +173,8 @@ function createAnimationController({
     requestState,
     playOnce,
     getCurrentState: () => currentState,
+    pause,
+    resume,
     destroy
   });
 }
