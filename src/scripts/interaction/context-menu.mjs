@@ -48,7 +48,7 @@ function createContextMenu({
           item.disabled = state !== "sleep";
           break;
         case "sleep":
-          item.disabled = state !== "idle";
+          item.disabled = state !== "idle" && state !== "walk";
           break;
         case "exit":
           item.disabled = false;
@@ -201,10 +201,10 @@ function createContextMenu({
 
     switch (action) {
       case "wake":
-        if (state === "sleep") completed = controller.requestState("idle");
+        if (state === "sleep") completed = controller.requestState("walk");
         break;
       case "sleep":
-        if (state === "idle") completed = controller.requestState("sleep");
+        if (state === "idle" || state === "walk") completed = controller.requestState("sleep");
         break;
       case "exit":
         desktopBridge.exitApp();

@@ -129,7 +129,7 @@ function setup({ state = "sleep", width = 240, height = 260 } = {}) {
     getCurrentState: () => currentState,
     requestState(next) {
       stateCalls.push(next);
-      if (!["sleep", "idle"].includes(next)) return false;
+      if (!["sleep", "idle", "walk"].includes(next)) return false;
       currentState = next;
       return true;
     },
@@ -280,8 +280,8 @@ test("Enter activates the focused Wake Dash action", () => {
   openByRightClick(state);
   const event = state.documentRef.dispatch("keydown", { key: "Enter" });
   assert.equal(event.defaultPrevented, true);
-  assert.equal(state.state, "idle");
-  assert.deepEqual(state.stateCalls, ["idle"]);
+  assert.equal(state.state, "walk");
+  assert.deepEqual(state.stateCalls, ["walk"]);
   assert.equal(state.menu.hidden, true);
   state.contextMenu.destroy();
 });
@@ -291,13 +291,13 @@ test("Space activates the focused menu item", () => {
   openByRightClick(state);
   const event = state.documentRef.dispatch("keydown", { key: " " });
   assert.equal(event.defaultPrevented, true);
-  assert.equal(state.state, "idle");
-  assert.deepEqual(state.stateCalls, ["idle"]);
+  assert.equal(state.state, "walk");
+  assert.deepEqual(state.stateCalls, ["walk"]);
   state.contextMenu.destroy();
 });
 
-test("Let Dash Sleep action returns the existing idle state to sleep", () => {
-  const state = setup({ state: "idle" });
+test("Let Dash Sleep action returns the existing walking state to sleep", () => {
+  const state = setup({ state: "walk" });
   openByRightClick(state);
   assert.equal(state.sleep.disabled, false);
   state.sleep.click();
