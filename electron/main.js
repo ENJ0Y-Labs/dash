@@ -6,6 +6,7 @@ const {
   isTrustedDashSender
 } = require("./window-dragging.cjs");
 const { isValidDragDiagnostic } = require("./drag-diagnostics.cjs");
+const { isTrustedNoPayloadAction } = require("./desktop-actions.cjs");
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "app",
@@ -167,6 +168,11 @@ function handleWindowDragEnd(event, ...args) {
   windowDragController?.end();
 }
 
+function handleExitApp(event, ...args) {
+  if (!isTrustedNoPayloadAction(event, mainWindow, args)) return;
+  app.quit();
+}
+
 function handleDragDiagnostic(event, request) {
   if (
     !DRAG_DIAGNOSTICS_ENABLED ||
@@ -217,6 +223,7 @@ function handleDragDiagnostic(event, request) {
 ipcMain.on("dash:begin-window-drag", handleWindowDragStart);
 ipcMain.on("dash:move-window-drag", handleWindowDragMove);
 ipcMain.on("dash:end-window-drag", handleWindowDragEnd);
+ipcMain.on("dash:exit-app", handleExitApp);
 if (DRAG_DIAGNOSTICS_ENABLED) {
   ipcMain.on("dash:drag-diagnostic", handleDragDiagnostic);
 }

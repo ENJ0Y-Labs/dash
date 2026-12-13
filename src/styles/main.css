@@ -38,7 +38,6 @@ body {
   cursor: grabbing;
 }
 
-
 /* Phase 3.2: a brief visual response using the existing character artwork. */
 .pet-image.is-petted {
   animation: dash-pet-response 360ms ease-out;
@@ -50,6 +49,59 @@ body {
   35% { transform: translateY(-3px) scale(1.015); }
   68% { transform: translateY(1px) scale(0.995); }
   100% { transform: translateY(0) scale(1); }
+}
+
+/* Phase 3.3: compact dark menu that matches Dash's transparent desktop surface. */
+#dash-context-menu {
+  position: fixed;
+  z-index: 10;
+  display: grid;
+  min-width: 164px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  gap: 3px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(24, 24, 27, 0.97);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  color: #f4f4f5;
+  font: 13px/1.35 system-ui, sans-serif;
+}
+
+#dash-context-menu[hidden] {
+  display: none;
+}
+
+#dash-context-menu [role="menuitem"] {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#dash-context-menu [role="menuitem"]:hover:not(:disabled),
+#dash-context-menu [role="menuitem"]:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+#dash-context-menu [role="menuitem"]:disabled {
+  color: rgba(244, 244, 245, 0.38);
+  cursor: default;
+}
+
+.pet-image:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.9);
+  outline-offset: -4px;
+  border-radius: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

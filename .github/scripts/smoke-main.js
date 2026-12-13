@@ -204,6 +204,107 @@ async function run() {
     JSON.stringify(rendererConsoleErrors)
   );
 
+  // ---- Custom context menu: pointer, keyboard, actions and dismissal ----
+  const contextMenuSmoke = JSON.parse(await win.webContents.executeJavaScript(`JSON.stringify((() => {
+    const image = document.querySelector(".pet-image");
+    const menu = document.querySelector("#dash-context-menu");
+    const wake = menu?.querySelector('[data-action="wake"]');
+    const sleep = menu?.querySelector('[data-action="sleep"]');
+    const exit = menu?.querySelector('[data-action="exit"]');
+    if (!image || !menu || !wake || !sleep || !exit) return { missing: true };
+
+    const rightClick = new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2, clientX: 230, clientY: 250
+    });
+    image.dispatchEvent(rightClick);
+    const menuRect = menu.getBoundingClientRect();
+    const rightClickResult = {
+      prevented: rightClick.defaultPrevented,
+      visible: !menu.hidden,
+      expanded: image.getAttribute("aria-expanded") === "true"
+    };
+    const positioned = menuRect.left >= 8 && menuRect.top >= 8 &&
+      menuRect.right <= window.innerWidth - 8 &&
+      menuRect.bottom <= window.innerHeight - 8;
+
+    menu.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Escape", bubbles: true, cancelable: true
+    }));
+    const escapeClosed = menu.hidden && image.getAttribute("aria-expanded") === "false";
+
+    image.focus();
+    image.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "F10", shiftKey: true, bubbles: true, cancelable: true
+    }));
+    const keyboardOpened = !menu.hidden && document.activeElement === wake;
+
+    wake.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "ArrowDown", bubbles: true, cancelable: true
+    }));
+    const navigationSkippedDisabled = document.activeElement === exit;
+    exit.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "ArrowUp", bubbles: true, cancelable: true
+    }));
+    const navigationReturned = document.activeElement === wake;
+    wake.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Enter", bubbles: true, cancelable: true
+    }));
+    const wakeAction = document.documentElement.dataset.dashAnimationState === "idle" && menu.hidden;
+
+    image.dispatchEvent(new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2, clientX: 12, clientY: 12
+    }));
+    sleep.click();
+    const sleepAction = document.documentElement.dataset.dashAnimationState === "sleep" && menu.hidden;
+
+    image.dispatchEvent(new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2, clientX: 12, clientY: 12
+    }));
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const outsideDismissed = menu.hidden;
+
+    return {
+      missing: false, rightClickResult, positioned, escapeClosed,
+      keyboardOpened, navigationSkippedDisabled, navigationReturned,
+      wakeAction, sleepAction, outsideDismissed
+    };
+  })())`));
+  check(
+    "context-menu-right-click",
+    "Right-click opens the custom menu and prevents Chromium's default menu",
+    !contextMenuSmoke.missing &&
+      contextMenuSmoke.rightClickResult.prevented &&
+      contextMenuSmoke.rightClickResult.visible &&
+      contextMenuSmoke.rightClickResult.expanded,
+    JSON.stringify(contextMenuSmoke.rightClickResult)
+  );
+  check(
+    "context-menu-position",
+    "Context menu remains inside the window viewport",
+    contextMenuSmoke.positioned,
+    JSON.stringify(contextMenuSmoke)
+  );
+  check(
+    "context-menu-keyboard",
+    "Escape, Shift+F10, and arrow navigation work with disabled items skipped",
+    contextMenuSmoke.escapeClosed &&
+      contextMenuSmoke.keyboardOpened &&
+      contextMenuSmoke.navigationSkippedDisabled &&
+      contextMenuSmoke.navigationReturned,
+    JSON.stringify(contextMenuSmoke)
+  );
+  check(
+    "context-menu-state-actions",
+    "Keyboard activation wakes Dash and the menu can return it to sleep",
+    contextMenuSmoke.wakeAction && contextMenuSmoke.sleepAction,
+    JSON.stringify(contextMenuSmoke)
+  );
+  check(
+    "context-menu-outside-dismissal",
+    "Clicking outside the menu dismisses it",
+    contextMenuSmoke.outsideDismissed
+  );
+
   // ---- app:// protocol handler and CSP security regression checks ----
   const cspInfo = JSON.parse(await win.webContents.executeJavaScript(`JSON.stringify({
     policy: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || "",
@@ -317,6 +418,7 @@ async function run() {
       dashBeginWindowDrag: typeof window.dash?.beginWindowDrag,
       dashMoveWindowDrag: typeof window.dash?.moveWindowDrag,
       dashEndWindowDrag: typeof window.dash?.endWindowDrag,
+      dashExitApp: typeof window.dash?.exitApp,
       dashDiagnostics: typeof window.dashDiagnostics,
       dashDiagnosticsFrozen: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.isFrozen(window.dashDiagnostics) : null,
       dashDiagnosticsKeys: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.keys(window.dashDiagnostics).length : null,
@@ -334,13 +436,14 @@ async function run() {
   check("preload-executed", "Existing preload ran (window.dash bridge exists)", exposure.dash === "object");
   check(
     "bridge-scoped-frozen",
-    "window.dash is frozen and exposes only the three scoped drag lifecycle methods",
+    "window.dash is frozen and exposes only four scoped desktop capabilities",
     exposure.dash === "object" &&
       exposure.dashFrozen === true &&
-      exposure.dashKeys === 3 &&
+      exposure.dashKeys === 4 &&
       exposure.dashBeginWindowDrag === "function" &&
       exposure.dashMoveWindowDrag === "function" &&
-      exposure.dashEndWindowDrag === "function",
+      exposure.dashEndWindowDrag === "function" &&
+      exposure.dashExitApp === "function",
     JSON.stringify(exposure)
   );
 
