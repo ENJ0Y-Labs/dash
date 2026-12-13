@@ -27,7 +27,7 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 ## Current project status
 - Phase 3.1 window dragging and its corrective stable-DPI implementation are integrated.
 - Phase 3.2 character petting is implemented and user-accepted; automated Windows CI passed. CI does not replace physical desktop verification.
-- Phase 3.3 custom context menu is the currently authorized implementation phase.
+- Phase 3.3 custom context menu is implemented, tested, and integrated into `main` (PR #12).
 - Do not start Phase 4 personality systems, Phase 5 persistence, packaging, or release work without separate approval.
 
 ## Interaction constraints
