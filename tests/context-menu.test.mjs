@@ -185,6 +185,17 @@ test("clicking outside the menu dismisses it", () => {
   state.contextMenu.destroy();
 });
 
+test("an open menu is repositioned when the renderer viewport changes", () => {
+  const state = setup();
+  openByRightClick(state, 230, 250);
+  state.windowRef.innerWidth = 400;
+  state.windowRef.innerHeight = 400;
+  state.windowRef.dispatch("resize");
+  assert.equal(state.menu.style.left, "230px");
+  assert.equal(state.menu.style.top, "250px");
+  state.contextMenu.destroy();
+});
+
 test("clicking the character while the menu is open also dismisses it", () => {
   const state = setup();
   openByRightClick(state);
@@ -241,6 +252,16 @@ test("Enter activates the focused Wake Dash action", () => {
   assert.equal(state.state, "idle");
   assert.deepEqual(state.stateCalls, ["idle"]);
   assert.equal(state.menu.hidden, true);
+  state.contextMenu.destroy();
+});
+
+test("Space activates the focused menu item", () => {
+  const state = setup();
+  openByRightClick(state);
+  const event = state.documentRef.dispatch("keydown", { key: " " });
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(state.state, "idle");
+  assert.deepEqual(state.stateCalls, ["idle"]);
   state.contextMenu.destroy();
 });
 
