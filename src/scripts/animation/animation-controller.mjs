@@ -95,7 +95,19 @@ function createAnimationController({
     frameIndex += 1;
     if (frameIndex >= definition.frames.length) {
       if (definition.type === "one-shot") {
-        startPersistent(definition.nextState, true);
+        const nextDefinition = definitions[definition.nextState];
+        if (nextDefinition?.type === "one-shot" && isUsableFrameList(nextDefinition.frames)) {
+          cancelTimer();
+          const previousState = currentState;
+          currentState = definition.nextState;
+          frameIndex = 0;
+          playingOneShot = true;
+          if (previousState !== currentState) onStateChange(currentState, previousState);
+          emitCurrentFrame(nextDefinition);
+          scheduleNext(nextDefinition);
+        } else {
+          startPersistent(definition.nextState, true);
+        }
         return;
       }
       frameIndex = 0;

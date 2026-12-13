@@ -104,11 +104,13 @@ test("clicking Dash while awake does not restart yawn", () => {
   state.characterElement.dispatch("click");
   assert.equal(state.controller.getCurrentState(), "yawn");
   finishOneShot(state.scheduler, animationDefinitions.yawn.frames.length);
-  assert.equal(state.controller.getCurrentState(), "walk");
-  const frameCount = state.frames.length;
+  assert.equal(state.controller.getCurrentState(), "wakeStretch");
+  finishOneShot(state.scheduler, animationDefinitions.wakeStretch.frames.length);
+  assert.equal(state.controller.getCurrentState(), "idle");
   state.characterElement.dispatch("click");
   assert.equal(state.controller.getCurrentState(), "walk");
-  assert.equal(state.frames.length, frameCount);
+  state.characterElement.dispatch("click");
+  assert.equal(state.controller.getCurrentState(), "idle");
   state.interactions.destroy();
   state.controller.destroy();
 });
@@ -133,6 +135,8 @@ test("pressing Z enters the looping sleep state", () => {
   const state = setup();
   state.controller.requestState("walk");
   press(state.keyboardTarget, "z");
+  assert.equal(state.controller.getCurrentState(), "sleepStretch");
+  finishOneShot(state.scheduler, animationDefinitions.sleepStretch.frames.length);
   assert.equal(state.controller.getCurrentState(), "sleep");
   assert.equal(state.scheduler.jobs.size, 1);
   state.interactions.destroy();
@@ -182,14 +186,16 @@ test("yawn and stretch each return to idle after their final frame", () => {
   const yawn = setup();
   press(yawn.keyboardTarget, "y");
   finishOneShot(yawn.scheduler, animationDefinitions.yawn.frames.length);
-  assert.equal(yawn.controller.getCurrentState(), "walk");
+  assert.equal(yawn.controller.getCurrentState(), "wakeStretch");
+  finishOneShot(yawn.scheduler, animationDefinitions.wakeStretch.frames.length);
+  assert.equal(yawn.controller.getCurrentState(), "idle");
   yawn.interactions.destroy();
   yawn.controller.destroy();
 
   const stretch = setup();
   press(stretch.keyboardTarget, "s");
   finishOneShot(stretch.scheduler, animationDefinitions.stretch.frames.length);
-  assert.equal(stretch.controller.getCurrentState(), "walk");
+  assert.equal(stretch.controller.getCurrentState(), "idle");
   stretch.interactions.destroy();
   stretch.controller.destroy();
 });
@@ -220,10 +226,14 @@ test("Dash still starts in the existing looping sleep state", () => {
 test("interaction listeners are removed when the page is destroyed", () => {
   const state = setup();
   assert.equal(state.characterElement.listenerCount("click"), 1);
+  assert.equal(state.characterElement.listenerCount("pointerenter"), 1);
+  assert.equal(state.characterElement.listenerCount("pointerleave"), 1);
   assert.equal(state.keyboardTarget.listenerCount("keydown"), 1);
   state.interactions.destroy();
   state.interactions.destroy();
   assert.equal(state.characterElement.listenerCount("click"), 0);
+  assert.equal(state.characterElement.listenerCount("pointerenter"), 0);
+  assert.equal(state.characterElement.listenerCount("pointerleave"), 0);
   assert.equal(state.keyboardTarget.listenerCount("keydown"), 0);
   state.controller.destroy();
 });

@@ -37,8 +37,9 @@ try {
       if (state === "walk") {
         if (roaming.isStarted()) roaming.resume();
         else roaming.start();
-      } else if (state === "sleep") {
+      } else if (state === "sleep" || state === "idle") {
         roaming.stop();
+        if (controller?.resume) controller.resume();
       } else {
         roaming.pause();
       }

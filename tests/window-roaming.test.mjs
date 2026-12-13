@@ -67,13 +67,22 @@ function createHarness(config = DEFAULT_ROAMING_CONFIG) {
 test("roaming starts at the left or right side according to a validated direction", () => {
   const right = createHarness();
   assert.equal(right.controller.start(1), true);
-  assert.deepEqual(right.bounds, { x: 100, y: 390, width: 240, height: 260 });
+  assert.deepEqual(right.bounds, { x: 400, y: 200, width: 240, height: 260 });
   right.controller.stop();
 
   const left = createHarness();
   assert.equal(left.controller.start(-1), true);
-  assert.deepEqual(left.bounds, { x: 660, y: 390, width: 240, height: 260 });
+  assert.deepEqual(left.bounds, { x: 400, y: 200, width: 240, height: 260 });
   left.controller.destroy();
+});
+
+test("starting roaming preserves the current native position and clamps only the vertical coordinate", () => {
+  const harness = createHarness();
+  harness.bounds = { ...harness.bounds, x: 515, y: 9999 };
+  harness.controller.start(1);
+  assert.equal(harness.bounds.x, 515);
+  assert.equal(harness.bounds.y, harness.area.y + harness.area.height - harness.bounds.height);
+  harness.controller.destroy();
 });
 
 test("movement uses elapsed time and approximately the configured pixels per second", () => {
