@@ -18,7 +18,6 @@ function isValidDragDiagnostic(request) {
       !isFiniteNumber(renderer.naturalImage.width, 0, 100000) || !isFiniteNumber(renderer.naturalImage.height, 0, 100000)) return false;
   if (typeof renderer.computedTransform !== "string" || renderer.computedTransform.length > 128) return false;
   if (!pointer || typeof pointer !== "object" || Array.isArray(pointer) || Object.keys(pointer).length !== 6) return false;
-  return ["clientX", "clientY", "movementX", "movementY", "requestedDeltaX", "requestedDeltaY"]
-    .every((key) => isFiniteNumber(pointer[key]));
+  return ["clientX", "clientY", "movementX", "movementY", "sentDeltaX", "sentDeltaY"].every((key) => isFiniteNumber(pointer[key]));
 }
 module.exports = { isValidDragDiagnostic };

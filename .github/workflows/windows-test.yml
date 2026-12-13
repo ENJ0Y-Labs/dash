@@ -63,6 +63,11 @@ jobs:
           DASH_SMOKE_OUT: ${{ github.workspace }}\test-output
         run: node .github/scripts/run-smoke.js
 
+      - name: Run opt-in drag diagnostics integration test
+        env:
+          DASH_ENABLE_DRAG_DIAGNOSTICS: "1"
+        run: npx electron .github/scripts/drag-diagnostics-smoke.js
+
       - name: Print smoke test results
         if: always()
         shell: pwsh
@@ -77,7 +82,7 @@ jobs:
         run: |
           # Best effort: child processes of the test carry a --user-data-dir under %TEMP%\dash-smoke-*.
           $left = @(Get-CimInstance Win32_Process -Filter "Name='electron.exe'" |
-            Where-Object { $_.CommandLine -like '*dash-smoke-*' })
+            Where-Object { $_.CommandLine -like '*dash-smoke-*' -or $_.CommandLine -like '*dash-diagnostics-smoke-*' })
           $line = "Leftover electron.exe processes from the smoke test: $($left.Count)"
           Write-Host $line
           Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "$line (best-effort check)"

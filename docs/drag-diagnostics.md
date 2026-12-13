@@ -20,7 +20,7 @@ Each line is one measurement. Match records by dragId. The event sequence is poi
 The log contains:
 - Native BrowserWindow x, y, width, and height.
 - Renderer viewport width and height, devicePixelRatio, #app rectangle, character image rectangle, natural image dimensions, and computed CSS transform.
-- Pointer client coordinates, browser movement values, and the exact requested movement delta sent through the existing drag bridge.
+- Pointer client coordinates, browser movement values, and the exact sent movement delta through the existing drag bridge.
 - Matching display ID, scale factor, display bounds, and work area.
 
 To stop collecting diagnostics, close Dash and run it normally without setting DASH_ENABLE_DRAG_DIAGNOSTICS. The diagnostics file is not written in that mode. This feature is not intended for packaged builds.

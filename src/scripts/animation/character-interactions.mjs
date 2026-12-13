@@ -62,7 +62,7 @@ function createCharacterInteractions({
     controller.playOnce("yawn");
   }
 
-  function recordDiagnostic(state, name, event, requestedDeltaX = 0, requestedDeltaY = 0) {
+  function recordDiagnostic(state, name, event, sentDeltaX = 0, sentDeltaY = 0) {
     if (!diagnosticsBridge) return;
 
     const container = documentRef?.querySelector?.("#app") || characterElement.parentElement;
@@ -107,8 +107,8 @@ function createCharacterInteractions({
         clientY: Number.isFinite(event?.clientY) ? event.clientY : 0,
         movementX: Number.isFinite(event?.movementX) ? event.movementX : 0,
         movementY: Number.isFinite(event?.movementY) ? event.movementY : 0,
-        requestedDeltaX,
-        requestedDeltaY
+        sentDeltaX,
+        sentDeltaY
       }
     });
   }
@@ -121,7 +121,9 @@ function createCharacterInteractions({
     const pointerId = Number.isFinite(event.pointerId) ? event.pointerId : 1;
     pointerState = {
       pointerId,
-      dragId: "drag-" + Date.now() + "-" + (++diagnosticDragSequence),
+      dragId: diagnosticsBridge
+        ? "drag-" + Date.now() + "-" + (++diagnosticDragSequence)
+        : null,
       startX: event.clientX,
       startY: event.clientY,
       lastX: event.clientX,
@@ -165,11 +167,13 @@ function createCharacterInteractions({
     event.preventDefault?.();
     const deltaX = event.clientX - state.lastX;
     const deltaY = event.clientY - state.lastY;
-    recordDiagnostic(state, "before-move", event, deltaX, deltaY);
-    sendMovement(deltaX, deltaY);
+    const sentDeltaX = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaX));
+    const sentDeltaY = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaY));
+    recordDiagnostic(state, "before-move", event, sentDeltaX, sentDeltaY);
+    sendMovement(sentDeltaX, sentDeltaY);
     state.lastX = event.clientX;
     state.lastY = event.clientY;
-    recordDiagnostic(state, "after-move", event, deltaX, deltaY);
+    recordDiagnostic(state, "after-move", event, sentDeltaX, sentDeltaY);
   }
 
   function finishPointer(event) {
