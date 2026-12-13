@@ -36,3 +36,19 @@ The menu listens for the contextmenu event and document-level dismissal/keyboard
 Automated coverage is in `tests/context-menu.test.mjs`. The Windows workflow runs that focused test file, the full `npm test` suite, `npm audit`, `git diff --check`, and the Electron smoke harness. The smoke harness exercises right-click, viewport positioning, Escape, Shift+F10, arrow navigation, wake/sleep actions, outside-click dismissal, and the preload API surface.
 
 CI cannot verify the menu's actual visual feel or pointer use on a user's physical desktop.
+
+
+## Completion status
+
+**Implemented and integrated.** PR #12 was squash-merged into `main` as commit `a8443665e51cd224c455f347d20ddf53f029fbaf`.
+
+Windows CI run [49163034164](https://github.com/ENJ0Y-Labs/dash/actions/runs/49163034164) passed:
+- Focused character interaction tests: 17 passed.
+- Focused context menu tests: 18 passed.
+- Focused desktop-action security tests: 3 passed.
+- Full test suite: 68 passed, 0 failed.
+- `npm audit`: 0 vulnerabilities.
+- `git diff --check`: passed.
+- Windows Electron smoke: 60 passed, 0 failed; four physical-desktop checks skipped.
+
+No Phase 4 or Phase 5 behaviour was introduced.
