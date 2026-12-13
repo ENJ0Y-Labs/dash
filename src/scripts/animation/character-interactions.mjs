@@ -105,7 +105,6 @@ function createCharacterInteractions({
     if (state === "sleep") controller.playOnce("yawn");
     else if (state === "idle") {
       controller.requestState("walk");
-      handlePointerEnter();
     } else if (state === "walk") controller.requestState("idle");
   }
 

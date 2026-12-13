@@ -201,10 +201,10 @@ function createContextMenu({
 
     switch (action) {
       case "wake":
-        if (state === "sleep") completed = controller.requestState("walk");
+        if (state === "sleep") completed = controller.playOnce("yawn");
         break;
       case "sleep":
-        if (state === "idle" || state === "walk") completed = controller.requestState("sleep");
+        if (state === "idle" || state === "walk") completed = controller.playOnce("sleepStretch");
         break;
       case "exit":
         desktopBridge.exitApp();

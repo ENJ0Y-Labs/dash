@@ -250,12 +250,16 @@ async function run() {
     wake.dispatchEvent(new KeyboardEvent("keydown", {
       key: "Enter", bubbles: true, cancelable: true
     }));
-    const wakeAction = document.documentElement.dataset.dashAnimationState === "walk" && menu.hidden;
+    await new Promise((resolve) => setTimeout(resolve, 1900));
+    const wakeAction = document.documentElement.dataset.dashAnimationState === "idle" && menu.hidden;
+    image.click();
+    const idleClickStartsWalking = document.documentElement.dataset.dashAnimationState === "walk";
 
     image.dispatchEvent(new MouseEvent("contextmenu", {
       bubbles: true, cancelable: true, button: 2, clientX: 12, clientY: 12
     }));
     sleep.click();
+    await new Promise((resolve) => setTimeout(resolve, 1100));
     const sleepAction = document.documentElement.dataset.dashAnimationState === "sleep" && menu.hidden;
 
     image.dispatchEvent(new MouseEvent("contextmenu", {
@@ -267,7 +271,7 @@ async function run() {
     return {
       missing: false, rightClickResult, positioned, escapeClosed,
       keyboardOpened, navigationSkippedDisabled, navigationReturned,
-      wakeAction, sleepAction, outsideDismissed
+      wakeAction, idleClickStartsWalking, sleepAction, outsideDismissed
     };
   })())`));
   check(
@@ -297,7 +301,7 @@ async function run() {
   check(
     "context-menu-state-actions",
     "Keyboard activation wakes Dash and the menu can return it to sleep",
-    contextMenuSmoke.wakeAction && contextMenuSmoke.sleepAction,
+    contextMenuSmoke.wakeAction && contextMenuSmoke.idleClickStartsWalking && contextMenuSmoke.sleepAction,
     JSON.stringify(contextMenuSmoke)
   );
   check(

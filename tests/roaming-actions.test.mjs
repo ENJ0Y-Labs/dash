@@ -34,11 +34,13 @@ test("direction IPC rejects invalid values, malformed payloads and extra argumen
   assert.equal(isTrustedRoamingDirectionRequest(event, mainWindow, [1, 2]), false);
 });
 
-test("pause and resume IPC accept only the fixed animation reason", () => {
+test("pause and resume IPC accept only animation and hover reasons", () => {
   const { mainWindow, event } = trustedContext();
   assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, ["animation"]), true);
+  assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, ["hover"]), true);
   assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, []), false);
   assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, ["drag"]), false);
+  assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, ["display"]), false);
   assert.equal(isTrustedRoamingReasonRequest(event, mainWindow, ["animation", "extra"]), false);
   assert.equal(isTrustedRoamingReasonRequest(null, mainWindow, ["animation"]), false);
 });
