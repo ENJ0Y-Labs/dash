@@ -37,13 +37,15 @@ function stopRoaming() {
   return true;
 }
 
-function pauseRoaming() {
-  ipcRenderer.send("dash:pause-roaming", "animation");
+function pauseRoaming(reason = "animation") {
+  if (reason !== "animation" && reason !== "hover") return false;
+  ipcRenderer.send("dash:pause-roaming", reason);
   return true;
 }
 
-function resumeRoaming() {
-  ipcRenderer.send("dash:resume-roaming", "animation");
+function resumeRoaming(reason = "animation") {
+  if (reason !== "animation" && reason !== "hover") return false;
+  ipcRenderer.send("dash:resume-roaming", reason);
   return true;
 }
 

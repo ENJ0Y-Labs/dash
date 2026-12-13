@@ -31,14 +31,28 @@ const animationDefinitions = Object.freeze({
     frames: numberedFrames("yawning", "yawn", 6),
     frameDurationMs: 140,
     loop: false,
-    nextState: "walk"
+    nextState: "wakeStretch"
+  }),
+  wakeStretch: Object.freeze({
+    type: "one-shot",
+    frames: numberedFrames("stretching", "stretch", 7),
+    frameDurationMs: 140,
+    loop: false,
+    nextState: "idle"
+  }),
+  sleepStretch: Object.freeze({
+    type: "one-shot",
+    frames: numberedFrames("stretching", "stretch", 7),
+    frameDurationMs: 140,
+    loop: false,
+    nextState: "sleep"
   }),
   stretch: Object.freeze({
     type: "one-shot",
     frames: numberedFrames("stretching", "stretch", 7),
     frameDurationMs: 140,
     loop: false,
-    nextState: "walk"
+    nextState: "idle"
   })
 });
 

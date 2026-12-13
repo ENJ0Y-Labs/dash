@@ -40,14 +40,14 @@ function createCharacterRoamingController({
     return true;
   }
 
-  function pause() {
+  function pause(reason = "animation") {
     if (!started) return false;
-    return desktopBridge.pauseRoaming();
+    return desktopBridge.pauseRoaming(reason);
   }
 
-  function resume() {
+  function resume(reason = "animation") {
     if (!started) return false;
-    return desktopBridge.resumeRoaming();
+    return desktopBridge.resumeRoaming(reason);
   }
 
   function stop() {

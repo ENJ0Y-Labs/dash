@@ -14,7 +14,7 @@ function isTrustedRoamingDirectionRequest(event, mainWindow, args) {
 function isTrustedRoamingReasonRequest(event, mainWindow, args) {
   return Array.isArray(args) &&
     args.length === 1 &&
-    args[0] === "animation" &&
+    (args[0] === "animation" || args[0] === "hover") &&
     isTrustedDashSender(event, mainWindow);
 }
 

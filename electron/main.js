@@ -162,7 +162,6 @@ function handleWindowDragStart(event, ...args) {
   if (!isCurrentTrustedSender(event, args) || !windowDragController ||
       !mainWindow || mainWindow.isDestroyed()) return;
   windowRoamingController?.pause("drag");
-  windowRoamingController?.pause();
   windowDragController.end();
   windowDragController.begin();
 }

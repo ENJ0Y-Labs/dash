@@ -201,8 +201,8 @@ function createWindowRoamingController({
     reentering = false;
     setHidden(false);
 
-    const startX = direction === 1 ? area.x : area.x + area.width - width;
-    const startY = area.y + area.height - height;
+    const startX = clamp(bounds.x, area.x, area.x + area.width - width);
+    const startY = clamp(bounds.y, area.y, area.y + area.height - height);
     currentX = startX;
     applyPosition(startX, startY, area);
     lastTickAt = now();
@@ -219,7 +219,7 @@ function createWindowRoamingController({
 
   function pause(reason = "manual") {
     if (destroyed || !active ||
-        !["manual", "drag", "animation", "display"].includes(reason) ||
+        !["manual", "drag", "animation", "hover", "display"].includes(reason) ||
         pauseReasons.has(reason)) return false;
 
     const wasPaused = pauseReasons.size > 0;
