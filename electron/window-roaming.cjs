@@ -51,6 +51,7 @@ function createWindowRoamingController({
   let reentering = false;
   let destroyed = false;
   let direction = 1;
+  let currentX = null;
   let frameTimer = null;
   let hiddenTimer = null;
   let lastTickAt = null;
@@ -134,6 +135,7 @@ function createWindowRoamingController({
       const area = readDisplay();
       const bounds = readBounds();
       const returnX = direction === 1 ? area.x - width : area.x + area.width;
+      currentX = returnX;
       applyPosition(returnX, bounds.y, area);
       hiddenRemainingMs = config.hiddenDurationMs;
       reentering = true;
@@ -143,6 +145,7 @@ function createWindowRoamingController({
   }
 
   function enterHidden(x, y, area) {
+    currentX = x;
     applyPosition(x, y, area);
     hiddenRemainingMs = config.hiddenDurationMs;
     reentering = false;
@@ -160,7 +163,7 @@ function createWindowRoamingController({
 
     const area = readDisplay();
     const bounds = readBounds();
-    const nextX = bounds.x + direction * config.speedPxPerSecond * elapsedSeconds;
+    const nextX = (currentX ?? bounds.x) + direction * config.speedPxPerSecond * elapsedSeconds;
     const rightBoundary = area.x + area.width;
 
     if (direction === 1 && nextX >= rightBoundary) {
@@ -173,6 +176,7 @@ function createWindowRoamingController({
     }
 
     const safeX = clamp(nextX, area.x - width, rightBoundary);
+    currentX = safeX;
     applyPosition(safeX, bounds.y, area);
     if (reentering && (
       direction === 1 && safeX + width > area.x ||
@@ -199,6 +203,7 @@ function createWindowRoamingController({
 
     const startX = direction === 1 ? area.x : area.x + area.width - width;
     const startY = area.y + area.height - height;
+    currentX = startX;
     applyPosition(startX, startY, area);
     lastTickAt = now();
     scheduleFrame();
@@ -220,6 +225,7 @@ function createWindowRoamingController({
     const wasPaused = pauseReasons.size > 0;
     pauseReasons.add(reason);
     if (!wasPaused) {
+      currentX = readBounds().x;
       clearFrameTimer();
       if (hidden && hiddenTimer !== null) {
         hiddenRemainingMs = Math.max(0, hiddenRemainingMs - (now() - hiddenStartedAt));
@@ -240,6 +246,7 @@ function createWindowRoamingController({
     else pauseReasons.add("display");
     if (pauseReasons.size > 0) return true;
 
+    currentX = bounds.x;
     if (hidden && reentering) scheduleFrame();
     else if (hidden) scheduleHiddenReturn();
     else {
@@ -253,6 +260,7 @@ function createWindowRoamingController({
     if (!active && pauseReasons.size === 0 && !hidden) return false;
     active = false;
     pauseReasons.clear();
+    currentX = null;
     clearFrameTimer();
     clearHiddenTimer();
     lastTickAt = null;
