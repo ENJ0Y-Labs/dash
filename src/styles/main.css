@@ -30,4 +30,10 @@ body {
   user-select: none;
   -webkit-user-drag: none;
   pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.pet-image.is-dragging {
+  cursor: grabbing;
 }

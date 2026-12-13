@@ -15,11 +15,15 @@ function isEditableElement(element) {
     ));
 }
 
+const DRAG_THRESHOLD = 6;
+const MAX_MOVEMENT_DELTA = 200;
+
 function createCharacterInteractions({
   characterElement,
   keyboardTarget,
   documentRef,
-  controller
+  controller,
+  desktopBridge = null
 }) {
   if (!characterElement || typeof characterElement.addEventListener !== "function" ||
       typeof characterElement.removeEventListener !== "function") {
@@ -34,12 +38,81 @@ function createCharacterInteractions({
       typeof controller.requestState !== "function") {
     throw new TypeError("A compatible animation controller is required");
   }
+  if (desktopBridge !== null && typeof desktopBridge.moveWindowBy !== "function") {
+    throw new TypeError("The desktop bridge must provide moveWindowBy");
+  }
 
   let destroyed = false;
+  let pointerState = null;
+  let suppressNextClick = false;
 
-  function handleCharacterClick() {
+  function handleCharacterClick(event) {
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
+      return;
+    }
     if (destroyed || controller.getCurrentState() !== "sleep") return;
     controller.playOnce("yawn");
+  }
+
+  function handlePointerDown(event) {
+    if (destroyed || pointerState || event.button !== 0 || event.isPrimary === false) return;
+    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+
+    suppressNextClick = false;
+    const pointerId = Number.isFinite(event.pointerId) ? event.pointerId : 1;
+    pointerState = {
+      pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      dragging: false
+    };
+
+    try {
+      characterElement.setPointerCapture?.(pointerId);
+    } catch {
+      // Pointer capture can fail if the pointer is no longer active.
+      pointerState = null;
+    }
+  }
+
+  function sendMovement(deltaX, deltaY) {
+    if (!desktopBridge || (deltaX === 0 && deltaY === 0)) return;
+    const safeX = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaX));
+    const safeY = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaY));
+    desktopBridge.moveWindowBy(safeX, safeY);
+  }
+
+  function handlePointerMove(event) {
+    if (!pointerState || event.pointerId !== pointerState.pointerId) return;
+    if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
+
+    const state = pointerState;
+    if (!state.dragging) {
+      const distance = Math.hypot(
+        event.clientX - state.startX,
+        event.clientY - state.startY
+      );
+      if (distance < DRAG_THRESHOLD) return;
+      state.dragging = true;
+      characterElement.classList?.add("is-dragging");
+    }
+
+    event.preventDefault?.();
+    sendMovement(event.clientX - state.lastX, event.clientY - state.lastY);
+    state.lastX = event.clientX;
+    state.lastY = event.clientY;
+  }
+
+  function finishPointer(event) {
+    if (!pointerState || event.pointerId !== pointerState.pointerId) return;
+    if (pointerState.dragging) suppressNextClick = true;
+    pointerState = null;
+    characterElement.classList?.remove("is-dragging");
   }
 
   function handleKeydown(event) {
@@ -67,13 +140,25 @@ function createCharacterInteractions({
   }
 
   characterElement.addEventListener("click", handleCharacterClick);
+  characterElement.addEventListener("pointerdown", handlePointerDown);
+  characterElement.addEventListener("pointermove", handlePointerMove);
+  characterElement.addEventListener("pointerup", finishPointer);
+  characterElement.addEventListener("pointercancel", finishPointer);
+  characterElement.addEventListener("lostpointercapture", finishPointer);
   keyboardTarget.addEventListener("keydown", handleKeydown);
 
   return Object.freeze({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      pointerState = null;
+      characterElement.classList?.remove("is-dragging");
       characterElement.removeEventListener("click", handleCharacterClick);
+      characterElement.removeEventListener("pointerdown", handlePointerDown);
+      characterElement.removeEventListener("pointermove", handlePointerMove);
+      characterElement.removeEventListener("pointerup", finishPointer);
+      characterElement.removeEventListener("pointercancel", finishPointer);
+      characterElement.removeEventListener("lostpointercapture", finishPointer);
       keyboardTarget.removeEventListener("keydown", handleKeydown);
     }
   });
