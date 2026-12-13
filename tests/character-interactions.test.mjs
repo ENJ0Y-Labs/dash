@@ -52,7 +52,7 @@ class FakeEventTarget {
   listenerCount(type) { return this.listeners.get(type)?.size || 0; }
 }
 
-function setup({ desktopBridge = null } = {}) {
+function setup({ desktopBridge = null, roamingController = null } = {}) {
   const scheduler = new FakeScheduler();
   const frames = [];
   const controller = createAnimationController({
@@ -68,7 +68,8 @@ function setup({ desktopBridge = null } = {}) {
     keyboardTarget,
     documentRef,
     controller,
-    desktopBridge
+    desktopBridge,
+    roamingController
   });
   return {
     scheduler,
@@ -136,6 +137,19 @@ test("pressing Z enters the looping sleep state", () => {
   assert.equal(state.scheduler.jobs.size, 1);
   state.interactions.destroy();
   state.controller.destroy();
+});
+
+test("R reverses roaming only while Dash is in the walking state", () => {
+  const calls = [];
+  const roamingController = { reverse: () => calls.push("reverse") };
+  const state = setup({ roamingController });
+  state.controller.requestState("walk");
+  press(state.keyboardTarget, "r");
+  assert.deepEqual(calls, ["reverse"]);
+  state.controller.requestState("sleep");
+  press(state.keyboardTarget, "r");
+  assert.deepEqual(calls, ["reverse"]);
+  state.interactions.destroy();
 });
 
 test("keyboard shortcuts are ignored while typing in editable elements", () => {

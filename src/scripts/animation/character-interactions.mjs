@@ -33,7 +33,8 @@ function createCharacterInteractions({
   documentRef,
   controller,
   desktopBridge = null,
-  diagnosticsBridge = null
+  diagnosticsBridge = null,
+  roamingController = null
 }) {
   if (!characterElement || typeof characterElement.addEventListener !== "function" ||
       typeof characterElement.removeEventListener !== "function") {
@@ -296,6 +297,9 @@ function createCharacterInteractions({
         break;
       case "z":
         if (controller.getCurrentState() !== "sleep") controller.requestState("sleep");
+        break;
+      case "r":
+        if (controller.getCurrentState() === "walk") roamingController?.reverse();
         break;
       default:
         break;
