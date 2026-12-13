@@ -365,6 +365,13 @@ test("right-click does not initiate dragging and Shift petting does not open the
     }
   });
 
+  state.trigger.dispatch("pointerdown", { button: 0, clientX: 0, clientY: 0 });
+  state.trigger.dispatch("pointermove", { clientX: 8, clientY: 0 });
+  state.trigger.dispatch("pointerup", { clientX: 8, clientY: 0 });
+  assert.deepEqual(dragCalls, ["begin", "move", "end"]);
+  assert.equal(state.contextMenu.isOpen(), false);
+  dragCalls.length = 0;
+
   state.trigger.dispatch("pointerdown", { button: 2, clientX: 10, clientY: 10 });
   openByRightClick(state);
   assert.deepEqual(dragCalls, []);
