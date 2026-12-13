@@ -15,10 +15,16 @@ function endWindowDrag() {
   return true;
 }
 
+function exitApp() {
+  ipcRenderer.send("dash:exit-app");
+  return true;
+}
+
 contextBridge.exposeInMainWorld("dash", Object.freeze({
   beginWindowDrag,
   moveWindowDrag,
-  endWindowDrag
+  endWindowDrag,
+  exitApp
 }));
 
 // Exposed only when the main process explicitly enables local development diagnostics.
