@@ -385,12 +385,14 @@ async function run() {
   );
 
   // ---- Window flags ----
+  const currentBounds = win.getBounds();
   const content = win.getContentBounds();
   check(
     "frameless",
     "Window is frameless (outer bounds equal content bounds)",
-    content.width === bounds.width && content.height === bounds.height && content.x === bounds.x && content.y === bounds.y,
-    `outer=${JSON.stringify(bounds)} content=${JSON.stringify(content)}`
+    content.width === currentBounds.width && content.height === currentBounds.height &&
+      content.x === currentBounds.x && content.y === currentBounds.y,
+    `outer=${JSON.stringify(currentBounds)} content=${JSON.stringify(content)}`
   );
   check("always-on-top", "alwaysOnTop is enabled", win.isAlwaysOnTop());
   check("not-resizable", "Window is not resizable", win.isResizable() === false);
