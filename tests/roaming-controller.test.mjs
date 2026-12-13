@@ -9,8 +9,8 @@ function createHarness(initialDirection = 1) {
     startRoaming: (direction) => calls.push(["start", direction]),
     setRoamingDirection: (direction) => calls.push(["direction", direction]),
     stopRoaming: () => calls.push(["stop"]),
-    pauseRoaming: () => calls.push(["pause"]),
-    resumeRoaming: () => calls.push(["resume"])
+    pauseRoaming: () => { calls.push(["pause"]); return true; },
+    resumeRoaming: () => { calls.push(["resume"]); return true; }
   };
   const controller = createCharacterRoamingController({
     characterElement: { style: { setProperty: (key, value) => style.set(key, value) } },
