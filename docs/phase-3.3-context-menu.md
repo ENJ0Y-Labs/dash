@@ -13,7 +13,7 @@ Wake and sleep actions are disabled when they are not valid for the current anim
 ## Opening and dismissal
 
 - Right-clicking Dash opens the custom menu and prevents Chromium's default context menu.
-- The Context Menu key and Shift+F10 open the menu when the character control has keyboard focus.
+- Enter, Space, the Context Menu key, and Shift+F10 open the menu when the character control has keyboard focus.
 - Clicking outside the menu or on Dash dismisses it.
 - Escape dismisses the menu and returns focus to Dash.
 - Arrow Up/Down move between enabled items; Home/End move to the first/last enabled item; Enter and Space activate the focused item.
