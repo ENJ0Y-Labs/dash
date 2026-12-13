@@ -60,13 +60,9 @@ jobs:
       - name: Run Electron smoke test
         env:
           DASH_EXPECT_PLATFORM: win32
+          DASH_ENABLE_DRAG_DIAGNOSTICS: "1"
           DASH_SMOKE_OUT: ${{ github.workspace }}\test-output
         run: node .github/scripts/run-smoke.js
-
-      - name: Run opt-in drag diagnostics integration test
-        env:
-          DASH_ENABLE_DRAG_DIAGNOSTICS: "1"
-        run: npx electron .github/scripts/drag-diagnostics-smoke.js
 
       - name: Print smoke test results
         if: always()

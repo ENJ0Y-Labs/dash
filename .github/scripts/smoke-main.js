@@ -318,7 +318,11 @@ async function run() {
       dash: typeof window.dash,
       dashFrozen: typeof window.dash === "object" && window.dash !== null ? Object.isFrozen(window.dash) : null,
       dashKeys: typeof window.dash === "object" && window.dash !== null ? Object.keys(window.dash).length : null,
-      dashMoveWindowBy: typeof window.dash?.moveWindowBy
+      dashMoveWindowBy: typeof window.dash?.moveWindowBy,
+      dashDiagnostics: typeof window.dashDiagnostics,
+      dashDiagnosticsFrozen: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.isFrozen(window.dashDiagnostics) : null,
+      dashDiagnosticsKeys: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.keys(window.dashDiagnostics).length : null,
+      dashDiagnosticsRecord: typeof window.dashDiagnostics?.recordDragEvent
     })`)
   );
   check(
@@ -338,6 +342,61 @@ async function run() {
       exposure.dashKeys === 1 &&
       exposure.dashMoveWindowBy === "function",
     JSON.stringify(exposure)
+  );
+
+  check(
+    "diagnostics-bridge-scoped",
+    "Opt-in diagnostics bridge is frozen and exposes only recordDragEvent",
+    exposure.dashDiagnostics === "object" &&
+      exposure.dashDiagnosticsFrozen === true &&
+      exposure.dashDiagnosticsKeys === 1 &&
+      exposure.dashDiagnosticsRecord === "function",
+    JSON.stringify(exposure)
+  );
+
+  const diagnosticRect = { x: 0, y: 0, width: 240, height: 260, top: 0, right: 240, bottom: 260, left: 0 };
+  const diagnosticSample = {
+    dragId: "drag-1730000000000-654321",
+    event: "pointerdown",
+    renderer: {
+      timestamp: 12.5,
+      viewport: { width: 240, height: 260 },
+      devicePixelRatio: 1,
+      containerRect: diagnosticRect,
+      imageRect: diagnosticRect,
+      naturalImage: { width: 512, height: 512 },
+      computedTransform: "none"
+    },
+    pointer: { clientX: 20, clientY: 30, movementX: 0, movementY: 0, sentDeltaX: 0, sentDeltaY: 0 }
+  };
+  const diagnosticAccepted = await win.webContents.executeJavaScript(
+    "window.dashDiagnostics.recordDragEvent(" + JSON.stringify(diagnosticSample) + ")"
+  );
+  const diagnosticRecord = await waitFor(() => {
+    const logFiles = fs.readdirSync(app.getPath("userData"))
+      .filter((name) => name.startsWith("drag-diagnostics-") && name.endsWith(".jsonl"));
+    for (const name of logFiles) {
+      const lines = fs.readFileSync(path.join(app.getPath("userData"), name), "utf8")
+        .trim().split(/\r?\n/);
+      for (const line of lines) {
+        const value = JSON.parse(line);
+        if (value.dragId === diagnosticSample.dragId) return value;
+      }
+    }
+    return null;
+  }, 5000, 50);
+  check(
+    "diagnostics-record-written",
+    "Trusted renderer diagnostic IPC writes correlated native and renderer measurements",
+    diagnosticAccepted === true &&
+      diagnosticRecord?.event === "pointerdown" &&
+      diagnosticRecord?.native?.bounds?.width === EXPECTED.width &&
+      diagnosticRecord?.native?.bounds?.height === EXPECTED.height &&
+      Number.isFinite(diagnosticRecord?.native?.display?.scaleFactor) &&
+      diagnosticRecord?.native?.display?.workArea !== undefined &&
+      diagnosticRecord?.renderer?.viewport?.width === EXPECTED.width &&
+      diagnosticRecord?.renderer?.imageRect?.width === EXPECTED.width,
+    JSON.stringify({ accepted: diagnosticAccepted, record: diagnosticRecord })
   );
 
   const popupResult = await win.webContents.executeJavaScript("window.open('about:blank') === null");
