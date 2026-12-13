@@ -160,6 +160,20 @@ test("overlapping animation and drag pauses require both reasons to resume", () 
   harness.controller.destroy();
 });
 
+test("drag release resumes from the exact dropped native position", () => {
+  const harness = createHarness();
+  harness.controller.start(1);
+  harness.controller.pause("drag");
+  harness.bounds = { ...harness.bounds, x: 555, y: 275 };
+  assert.equal(harness.controller.resume("drag"), true);
+  assert.deepEqual(harness.bounds, { x: 555, y: 275, width: 240, height: 260 });
+  assert.equal(harness.scheduler.activeCount, 1);
+  harness.scheduler.advance(100);
+  assert.ok(harness.bounds.x > 555);
+  assert.equal(harness.scheduler.activeCount, 1);
+  harness.controller.destroy();
+});
+
 test("pause and resume preserve position and do not run competing loops", () => {
   const harness = createHarness();
   harness.controller.start(1);
