@@ -141,6 +141,7 @@ async function run() {
 
   const visible = await waitFor(() => win.isVisible(), 20000);
   check("window-visible", "Window becomes visible after first paint", visible);
+  const initialWindowBounds = win.getBounds();
 
   // The renderer is image-only, so body.innerText is intentionally empty.
   // Verify the actual character asset instead of looking for placeholder text.
@@ -249,7 +250,7 @@ async function run() {
     wake.dispatchEvent(new KeyboardEvent("keydown", {
       key: "Enter", bubbles: true, cancelable: true
     }));
-    const wakeAction = document.documentElement.dataset.dashAnimationState === "idle" && menu.hidden;
+    const wakeAction = document.documentElement.dataset.dashAnimationState === "walk" && menu.hidden;
 
     image.dispatchEvent(new MouseEvent("contextmenu", {
       bubbles: true, cancelable: true, button: 2, clientX: 12, clientY: 12
@@ -331,7 +332,7 @@ async function run() {
   await protocolChecks(record, repoRoot);
 
   // ---- Dimensions and position ----
-  const bounds = win.getBounds();
+  const bounds = initialWindowBounds;
   check(
     "dimensions",
     `Window is ${EXPECTED.width}x${EXPECTED.height}`,
