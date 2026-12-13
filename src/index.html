@@ -22,13 +22,13 @@
         aria-haspopup="menu"
         aria-controls="dash-context-menu"
         aria-expanded="false"
-        aria-keyshortcuts="Shift+F10 ContextMenu"
+        aria-keyshortcuts="Enter Space Shift+F10 ContextMenu"
         aria-label="Dash. Open the context menu with Shift+F10 or the Menu key."
       />
       <nav id="dash-context-menu" role="menu" aria-label="Dash actions" aria-hidden="true" hidden>
-        <button type="button" role="menuitem" data-action="wake">Wake Dash</button>
-        <button type="button" role="menuitem" data-action="sleep">Let Dash Sleep</button>
-        <button type="button" role="menuitem" data-action="exit">Exit Dash</button>
+        <button type="button" role="menuitem" tabindex="-1" data-action="wake">Wake Dash</button>
+        <button type="button" role="menuitem" tabindex="-1" data-action="sleep">Let Dash Sleep</button>
+        <button type="button" role="menuitem" tabindex="-1" data-action="exit">Exit Dash</button>
       </nav>
     </main>
     <script type="module" src="./scripts/main.js"></script>
