@@ -99,7 +99,7 @@ test("clicking Dash while sleeping triggers yawn", () => {
   state.controller.destroy();
 });
 
-test("clicking Dash while awake does not restart yawn", () => {
+test("clicking after wake starts walking, and clicking while walking returns to idle", () => {
   const state = setup();
   state.characterElement.dispatch("click");
   assert.equal(state.controller.getCurrentState(), "yawn");
