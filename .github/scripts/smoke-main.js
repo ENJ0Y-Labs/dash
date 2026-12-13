@@ -436,7 +436,7 @@ async function run() {
   check("preload-executed", "Existing preload ran (window.dash bridge exists)", exposure.dash === "object");
   check(
     "bridge-scoped-frozen",
-    "window.dash is frozen and exposes only the three scoped drag lifecycle methods",
+    "window.dash is frozen and exposes only four scoped desktop capabilities",
     exposure.dash === "object" &&
       exposure.dashFrozen === true &&
       exposure.dashKeys === 4 &&
