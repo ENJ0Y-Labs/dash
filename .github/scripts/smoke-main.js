@@ -376,10 +376,17 @@ async function run() {
     const logFiles = fs.readdirSync(app.getPath("userData"))
       .filter((name) => name.startsWith("drag-diagnostics-") && name.endsWith(".jsonl"));
     for (const name of logFiles) {
-      const lines = fs.readFileSync(path.join(app.getPath("userData"), name), "utf8")
-        .trim().split(/\r?\n/);
-      for (const line of lines) {
-        const value = JSON.parse(line);
+      const fileContents = fs.readFileSync(path.join(app.getPath("userData"), name), "utf8").trim();
+      if (!fileContents) continue;
+      for (const line of fileContents.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        let value;
+        try {
+          value = JSON.parse(line);
+        } catch {
+          // The main-process append may still be in progress; retry next poll.
+          continue;
+        }
         if (value.dragId === diagnosticSample.dragId) return value;
       }
     }
