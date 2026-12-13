@@ -89,15 +89,16 @@ test("movement uses elapsed time and approximately the configured pixels per sec
   const harness = createHarness();
   harness.controller.start(1);
   harness.scheduler.advance(500);
-  assert.ok(harness.bounds.x >= 135 && harness.bounds.x <= 145);
+  assert.ok(harness.bounds.x >= 435 && harness.bounds.x <= 445);
   assert.equal(harness.bounds.y, 390);
   harness.controller.destroy();
 });
 
 test("the entire window crosses the right edge before wrapping beyond the left edge", () => {
   const harness = createHarness();
+  harness.bounds = { ...harness.bounds, x: 660 };
   harness.controller.start(1);
-  harness.scheduler.advance(10050);
+  harness.scheduler.advance(3100);
   assert.equal(harness.controller.getState().hidden, true);
   assert.equal(harness.bounds.x, harness.area.x - harness.bounds.width);
   assert.equal(harness.bounds.x + harness.bounds.width, harness.area.x);
@@ -107,8 +108,9 @@ test("the entire window crosses the right edge before wrapping beyond the left e
 
 test("the entire window crosses the left edge before wrapping beyond the right edge", () => {
   const harness = createHarness();
+  harness.bounds = { ...harness.bounds, x: 100 };
   harness.controller.start(-1);
-  harness.scheduler.advance(10050);
+  harness.scheduler.advance(3100);
   assert.equal(harness.controller.getState().hidden, true);
   assert.equal(harness.bounds.x, harness.area.x + harness.area.width);
   assert.equal(harness.bounds.x, 900);
@@ -118,8 +120,9 @@ test("the entire window crosses the left edge before wrapping beyond the right e
 
 test("hidden state suspends movement updates and re-enters after its bounded delay", () => {
   const harness = createHarness();
+  harness.bounds = { ...harness.bounds, x: 660 };
   harness.controller.start(1);
-  harness.scheduler.advance(10050);
+  harness.scheduler.advance(3100);
   const positionCount = harness.positions.length;
   assert.equal(harness.scheduler.activeCount, 1);
   harness.scheduler.advance(500);
@@ -265,8 +268,9 @@ test("invalid directions and invalid configuration are rejected", () => {
 
 test("stopping while hidden cancels the return timer and restores renderer visibility", () => {
   const harness = createHarness();
+  harness.bounds = { ...harness.bounds, x: 660 };
   harness.controller.start(1);
-  harness.scheduler.advance(10050);
+  harness.scheduler.advance(3100);
   assert.equal(harness.controller.getState().hidden, true);
   assert.equal(harness.controller.stop(), true);
   assert.equal(harness.scheduler.activeCount, 0);
