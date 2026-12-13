@@ -113,9 +113,7 @@ function createContextMenu({
 
   function handleOutsideClick(event) {
     if (!isOpen) return;
-    if (menuElement.contains?.(event.target) ||
-        event.target === triggerElement ||
-        triggerElement.contains?.(event.target)) return;
+    if (menuElement.contains?.(event.target)) return;
     close();
   }
 
