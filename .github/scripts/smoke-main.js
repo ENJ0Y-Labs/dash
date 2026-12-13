@@ -206,7 +206,7 @@ async function run() {
   );
 
   // ---- Custom context menu: pointer, keyboard, actions and dismissal ----
-  const contextMenuSmoke = JSON.parse(await win.webContents.executeJavaScript(`JSON.stringify((async () => {
+  const contextMenuSmoke = JSON.parse(await win.webContents.executeJavaScript(`(async () => {
     const image = document.querySelector(".pet-image");
     const menu = document.querySelector("#dash-context-menu");
     const wake = menu?.querySelector('[data-action="wake"]');
@@ -273,7 +273,7 @@ async function run() {
       keyboardOpened, navigationSkippedDisabled, navigationReturned,
       wakeAction, idleClickStartsWalking, sleepAction, outsideDismissed
     };
-  })())`));
+  })().then(JSON.stringify)`));
   check(
     "context-menu-right-click",
     "Right-click opens the custom menu and prevents Chromium's default menu",
