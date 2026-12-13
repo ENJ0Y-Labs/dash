@@ -22,7 +22,7 @@ function createCharacterInteractions({ characterElement, keyboardTarget, documen
     if (destroyed || controller.getCurrentState() !== "sleep") return;
     controller.playOnce("yawn");
   }
-  function recordDiagnostic(state, name, event) {
+  function recordDiagnostic(state, name, event, requestedDeltaX = 0, requestedDeltaY = 0) {
     if (!diagnosticsBridge) return;
     const container = documentRef?.querySelector?.("#app") || characterElement.parentElement;
     const toRect = (element) => {
@@ -45,7 +45,8 @@ function createCharacterInteractions({ characterElement, keyboardTarget, documen
         clientX: Number.isFinite(event?.clientX) ? event.clientX : 0,
         clientY: Number.isFinite(event?.clientY) ? event.clientY : 0,
         movementX: Number.isFinite(event?.movementX) ? event.movementX : 0,
-        movementY: Number.isFinite(event?.movementY) ? event.movementY : 0
+        movementY: Number.isFinite(event?.movementY) ? event.movementY : 0,
+        requestedDeltaX, requestedDeltaY
       }
     });
   }
@@ -75,11 +76,13 @@ function createCharacterInteractions({ characterElement, keyboardTarget, documen
       recordDiagnostic(state, "drag-start", event);
     }
     event.preventDefault?.();
-    recordDiagnostic(state, "before-move", event);
-    sendMovement(event.clientX - state.lastX, event.clientY - state.lastY);
+    const deltaX = event.clientX - state.lastX;
+    const deltaY = event.clientY - state.lastY;
+    recordDiagnostic(state, "before-move", event, deltaX, deltaY);
+    sendMovement(deltaX, deltaY);
     state.lastX = event.clientX;
     state.lastY = event.clientY;
-    recordDiagnostic(state, "after-move", event);
+    recordDiagnostic(state, "after-move", event, deltaX, deltaY);
   }
   function finishPointer(event) {
     if (!pointerState || event.pointerId !== pointerState.pointerId) return;
