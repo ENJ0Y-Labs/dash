@@ -12,6 +12,7 @@ on:
       - feature/phase-3.1-drag-diagnostics
       - fix/phase-3.1-stable-dpi-drag
       - feature/phase-3.2-character-petting
+      - feature/phase-3.5-desktop-roaming
   pull_request:
     branches:
       - main
@@ -52,6 +53,9 @@ jobs:
 
       - name: Run focused desktop action security tests
         run: node --test tests/desktop-actions.test.mjs
+
+      - name: Run focused roaming controller and IPC security tests
+        run: node --test tests/window-roaming.test.mjs tests/roaming-actions.test.mjs tests/roaming-controller.test.mjs
 
       - name: Run unit tests
         run: npm test

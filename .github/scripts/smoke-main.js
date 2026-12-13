@@ -419,6 +419,13 @@ async function run() {
       dashMoveWindowDrag: typeof window.dash?.moveWindowDrag,
       dashEndWindowDrag: typeof window.dash?.endWindowDrag,
       dashExitApp: typeof window.dash?.exitApp,
+      dashStartRoaming: typeof window.dash?.startRoaming,
+      dashSetRoamingDirection: typeof window.dash?.setRoamingDirection,
+      dashStopRoaming: typeof window.dash?.stopRoaming,
+      dashPauseRoaming: typeof window.dash?.pauseRoaming,
+      dashResumeRoaming: typeof window.dash?.resumeRoaming,
+      dashOnRoamingVisibilityChanged: typeof window.dash?.onRoamingVisibilityChanged,
+      dashInvalidDirectionRejected: window.dash?.startRoaming(0) === false,
       dashDiagnostics: typeof window.dashDiagnostics,
       dashDiagnosticsFrozen: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.isFrozen(window.dashDiagnostics) : null,
       dashDiagnosticsKeys: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.keys(window.dashDiagnostics).length : null,
@@ -436,14 +443,21 @@ async function run() {
   check("preload-executed", "Existing preload ran (window.dash bridge exists)", exposure.dash === "object");
   check(
     "bridge-scoped-frozen",
-    "window.dash is frozen and exposes only four scoped desktop capabilities",
+    "window.dash is frozen and exposes ten scoped desktop capabilities",
     exposure.dash === "object" &&
       exposure.dashFrozen === true &&
-      exposure.dashKeys === 4 &&
+      exposure.dashKeys === 10 &&
       exposure.dashBeginWindowDrag === "function" &&
       exposure.dashMoveWindowDrag === "function" &&
       exposure.dashEndWindowDrag === "function" &&
-      exposure.dashExitApp === "function",
+      exposure.dashExitApp === "function" &&
+      exposure.dashStartRoaming === "function" &&
+      exposure.dashSetRoamingDirection === "function" &&
+      exposure.dashStopRoaming === "function" &&
+      exposure.dashPauseRoaming === "function" &&
+      exposure.dashResumeRoaming === "function" &&
+      exposure.dashOnRoamingVisibilityChanged === "function" &&
+      exposure.dashInvalidDirectionRejected === true,
     JSON.stringify(exposure)
   );
 
@@ -455,6 +469,52 @@ async function run() {
       exposure.dashDiagnosticsKeys === 1 &&
       exposure.dashDiagnosticsRecord === "function",
     JSON.stringify(exposure)
+  );
+
+  // ---- Desktop roaming IPC and movement ----
+  const roamingStarted = await win.webContents.executeJavaScript("window.dash.startRoaming(1)");
+  await sleep(150);
+  const roamingStartBounds = win.getBounds();
+  await sleep(500);
+  const roamingRightBounds = win.getBounds();
+  check(
+    "roaming-moves-right",
+    "Trusted renderer starts main-process horizontal roaming",
+    roamingStarted === true && roamingRightBounds.x > roamingStartBounds.x,
+    JSON.stringify({ started: roamingStarted, before: roamingStartBounds, after: roamingRightBounds })
+  );
+
+  const roamingPaused = await win.webContents.executeJavaScript("window.dash.pauseRoaming()");
+  await sleep(100);
+  const roamingPausedBounds = win.getBounds();
+  await sleep(250);
+  const roamingStillPausedBounds = win.getBounds();
+  check(
+    "roaming-pauses",
+    "Roaming pauses without repeated native window movement",
+    roamingPaused === true && roamingStillPausedBounds.x === roamingPausedBounds.x,
+    JSON.stringify({ paused: roamingPaused, before: roamingPausedBounds, after: roamingStillPausedBounds })
+  );
+
+  await win.webContents.executeJavaScript(
+    "window.dash.setRoamingDirection(-1); window.dash.resumeRoaming(); true"
+  );
+  await sleep(500);
+  const roamingLeftBounds = win.getBounds();
+  check(
+    "roaming-reverses",
+    "Roaming direction can be reversed through the scoped bridge",
+    roamingLeftBounds.x < roamingStillPausedBounds.x,
+    JSON.stringify({ paused: roamingStillPausedBounds, reversed: roamingLeftBounds })
+  );
+  await win.webContents.executeJavaScript("window.dash.stopRoaming()");
+  await sleep(100);
+  const roamingStoppedBounds = win.getBounds();
+  await sleep(200);
+  check(
+    "roaming-stops",
+    "Roaming stop capability cancels further native movement",
+    win.getBounds().x === roamingStoppedBounds.x
   );
 
   const diagnosticRect = { x: 0, y: 0, width: 240, height: 260, top: 0, right: 240, bottom: 260, left: 0 };
