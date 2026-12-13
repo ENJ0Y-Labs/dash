@@ -41,3 +41,10 @@ Pointer release finishes the active gesture. Pointer cancellation and lost point
 capture discard an unfinished gesture. Renderer teardown ends any active native
 drag, releases pointer capture when possible, removes interaction listeners, and
 clears temporary CSS classes.
+
+
+## Acceptance status
+
+**Complete.** The user explicitly accepted the physical Phase 3.2 verification gate on 2026-12-13. This is recorded as user acceptance; it is not a claim that automated CI measured physical 125%/150% scaling or mixed-DPI multi-monitor behaviour.
+
+The implementation was inspected on the Phase 3.2 branch. Windows CI run [49153413413](https://github.com/ENJ0Y-Labs/dash/actions/runs/49153413413) completed successfully with 55 passed, 0 failed, and four checks skipped because they require a physical desktop. The run included focused interaction tests, the full Node test suite, `npm audit`, `git diff --check`, and Windows Electron smoke tests.
