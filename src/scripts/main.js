@@ -12,14 +12,19 @@ try {
   }
 
   renderer = createCharacterRenderer(characterImage);
+  const allFrames = Object.values(animationDefinitions).flatMap(({ frames }) => frames);
+  // Warm every approved local frame before it is needed. The current image
+  // remains visible while a requested frame is decoded, avoiding blank swaps.
+  void renderer.preloadFrames(allFrames);
+
   const controller = createAnimationController({
     definitions: animationDefinitions,
     initialState: "sleep",
     onFrame: (framePath) => renderer.showFrame(framePath)
   });
 
-  // A small, observable startup signal lets the Windows smoke test verify
-  // that the browser module graph executed without exposing a renderer API.
+  // Observable startup state for the Windows smoke test; no renderer API is
+  // exposed to the page or to untrusted content.
   documentRoot.dataset.dashAnimationStatus = "initialized";
   documentRoot.dataset.dashAnimationState = controller.getCurrentState();
 
