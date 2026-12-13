@@ -82,6 +82,7 @@ function createAnimationController({
     currentState = stateName;
     frameIndex = 0;
     playingOneShot = false;
+    paused = false;
     if (previousState !== currentState) onStateChange(currentState, previousState);
     emitCurrentFrame(definition);
 
@@ -144,6 +145,7 @@ function createAnimationController({
     currentState = stateName;
     frameIndex = 0;
     playingOneShot = true;
+    paused = false;
     if (previousState !== currentState) onStateChange(currentState, previousState);
     emitCurrentFrame(definition);
     scheduleNext(definition);

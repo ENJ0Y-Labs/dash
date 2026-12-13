@@ -132,6 +132,20 @@ test("hidden state suspends movement updates and re-enters after its bounded del
   harness.controller.destroy();
 });
 
+test("hover and drag pauses remain independent until both are released", () => {
+  const harness = createHarness();
+  harness.controller.start(1);
+  harness.controller.pause("hover");
+  harness.controller.pause("drag");
+  harness.controller.resume("hover");
+  assert.equal(harness.controller.getState().paused, true);
+  assert.equal(harness.scheduler.activeCount, 0);
+  harness.controller.resume("drag");
+  assert.equal(harness.controller.getState().paused, false);
+  assert.equal(harness.scheduler.activeCount, 1);
+  harness.controller.destroy();
+});
+
 test("overlapping animation and drag pauses require both reasons to resume", () => {
   const harness = createHarness();
   harness.controller.start(1);

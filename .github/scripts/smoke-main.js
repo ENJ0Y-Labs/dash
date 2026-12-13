@@ -491,6 +491,23 @@ async function run() {
     JSON.stringify({ started: roamingStarted, before: roamingStartBounds, after: roamingRightBounds })
   );
 
+  const invalidPauseReasonRejected = await win.webContents.executeJavaScript("window.dash.pauseRoaming('drag') === false");
+  check("roaming-rejects-unapproved-pause-reason", "Renderer cannot request main-owned drag pause reason", invalidPauseReasonRejected);
+
+  const hoverPauseAccepted = await win.webContents.executeJavaScript("window.dash.pauseRoaming('hover')");
+  await sleep(100);
+  const hoverPausedBounds = win.getBounds();
+  await sleep(150);
+  const hoverStillPausedBounds = win.getBounds();
+  const hoverResumeAccepted = await win.webContents.executeJavaScript("window.dash.resumeRoaming('hover')");
+  check(
+    "roaming-hover-pause",
+    "Scoped hover reason pauses and resumes native movement",
+    hoverPauseAccepted === true && hoverResumeAccepted === true &&
+      hoverStillPausedBounds.x === hoverPausedBounds.x,
+    JSON.stringify({ hoverPauseAccepted, hoverResumeAccepted, before: hoverPausedBounds, after: hoverStillPausedBounds })
+  );
+
   const roamingPaused = await win.webContents.executeJavaScript("window.dash.pauseRoaming()");
   await sleep(100);
   const roamingPausedBounds = win.getBounds();
