@@ -1,30 +1,35 @@
 const SLEEPING_IMAGE = "./assets/dash/sleeping.png";
 
-// Animation artwork is intentionally not listed until real frames exist.
-// Add frame paths here when approved artwork is available.
+function numberedFrames(directory, prefix, count) {
+  return Object.freeze(Array.from(
+    { length: count },
+    (_, index) => `./assets/dash/${directory}/${prefix}_${String(index + 1).padStart(2, "0")}.png`
+  ));
+}
+
 const animationDefinitions = Object.freeze({
   sleep: Object.freeze({
     type: "persistent",
-    frames: Object.freeze([SLEEPING_IMAGE]),
-    frameDurationMs: 0,
-    loop: false
+    frames: numberedFrames("sleeping", "sleep", 4),
+    frameDurationMs: 900,
+    loop: true
   }),
   idle: Object.freeze({
     type: "persistent",
-    frames: Object.freeze([]),
+    frames: numberedFrames("idle", "idle", 6),
     frameDurationMs: 700,
     loop: true
   }),
   yawn: Object.freeze({
     type: "one-shot",
-    frames: Object.freeze([]),
+    frames: numberedFrames("yawning", "yawn", 6),
     frameDurationMs: 140,
     loop: false,
     nextState: "idle"
   }),
   stretch: Object.freeze({
     type: "one-shot",
-    frames: Object.freeze([]),
+    frames: numberedFrames("stretching", "stretch", 7),
     frameDurationMs: 140,
     loop: false,
     nextState: "idle"

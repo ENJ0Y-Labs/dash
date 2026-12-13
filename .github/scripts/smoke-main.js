@@ -161,11 +161,14 @@ async function run() {
     })())`
   );
   const page = JSON.parse(pageInfo);
+  const initialSleepFrame =
+    page.imageSrc === "./assets/dash/sleeping.png" ||
+    /^\.\/assets\/dash\/sleeping\/sleep_0[1-4]\.png$/.test(page.imageSrc);
   const characterVisible =
     page.title === "Dash" &&
     page.imageCount === 1 &&
     page.imageAlt === "Dash, a sleeping calico cat" &&
-    page.imageSrc === "./assets/dash/sleeping.png" &&
+    initialSleepFrame &&
     page.imageComplete &&
     page.imageNaturalWidth > 0 &&
     page.imageNaturalHeight > 0;
