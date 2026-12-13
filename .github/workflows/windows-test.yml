@@ -9,9 +9,12 @@ on:
     branches:
       - phase-1-task-1-windows-test
       - phase-1-restoration-app-origin-csp
+      - feature/phase-3.1-drag-diagnostics
+      - fix/phase-3.1-stable-dpi-drag
   pull_request:
     branches:
       - main
+      - feature/phase-3.1-window-dragging
   workflow_dispatch:
 
 permissions:
@@ -58,6 +61,7 @@ jobs:
       - name: Run Electron smoke test
         env:
           DASH_EXPECT_PLATFORM: win32
+          DASH_ENABLE_DRAG_DIAGNOSTICS: "1"
           DASH_SMOKE_OUT: ${{ github.workspace }}\test-output
         run: node .github/scripts/run-smoke.js
 
@@ -66,7 +70,7 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path test-output/summary.md) { Get-Content test-output/summary.md } else { Write-Host "No summary.md produced" }
-          Write-Host "`n--- primary.log (harness + Electron log) ---"
+          Write-Host ([Environment]::NewLine + "--- primary.log (harness + Electron log) ---")
           if (Test-Path test-output/primary.log) { Get-Content test-output/primary.log } else { Write-Host "No primary.log produced" }
 
       - name: Check for leftover Electron processes
@@ -75,10 +79,10 @@ jobs:
         run: |
           # Best effort: child processes of the test carry a --user-data-dir under %TEMP%\dash-smoke-*.
           $left = @(Get-CimInstance Win32_Process -Filter "Name='electron.exe'" |
-            Where-Object { $_.CommandLine -like '*dash-smoke-*' })
+            Where-Object { $_.CommandLine -like '*dash-smoke-*' -or $_.CommandLine -like '*dash-diagnostics-smoke-*' })
           $line = "Leftover electron.exe processes from the smoke test: $($left.Count)"
           Write-Host $line
-          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "`n$line (best-effort check)"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "$line (best-effort check)"
           if ($left.Count -gt 0) {
             $left | ForEach-Object { Write-Host "  PID $($_.ProcessId): $($_.CommandLine)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
             exit 1

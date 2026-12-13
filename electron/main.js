@@ -2,10 +2,10 @@ const { app, BrowserWindow, ipcMain, protocol, screen } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {
-  clampWindowPosition,
-  isTrustedDashSender,
-  isValidMovementRequest
+  createWindowDragController,
+  isTrustedDashSender
 } = require("./window-dragging.cjs");
+const { isValidDragDiagnostic } = require("./drag-diagnostics.cjs");
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "app",
@@ -16,6 +16,8 @@ const WINDOW_WIDTH = 240;
 const WINDOW_HEIGHT = 260;
 const SCREEN_MARGIN = 24;
 const CONTENT_ROOT = path.resolve(__dirname, "../src");
+const DRAG_DIAGNOSTICS_ENABLED =
+  !app.isPackaged && process.env.DASH_ENABLE_DRAG_DIAGNOSTICS === "1";
 const MIME_TYPES = new Map([
   [".css", "text/css; charset=utf-8"],
   [".html", "text/html; charset=utf-8"],
@@ -34,6 +36,10 @@ const MIME_TYPES = new Map([
 
 let mainWindow = null;
 let contentRootRealPath = null;
+let diagnosticLogPath = null;
+let diagnosticWriteQueue = Promise.resolve();
+let diagnosticShutdownPending = false;
+let windowDragController = null;
 
 function response(status, message, headers = {}) {
   return new Response(message, {
@@ -135,26 +141,85 @@ function getInitialPosition() {
   };
 }
 
-function handleWindowMove(event, request) {
-  if (!isTrustedDashSender(event, mainWindow) || !isValidMovementRequest(request)) return;
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-
-  const bounds = mainWindow.getBounds();
-  const proposedBounds = {
-    ...bounds,
-    x: bounds.x + request.deltaX,
-    y: bounds.y + request.deltaY
-  };
-  const center = {
-    x: proposedBounds.x + proposedBounds.width / 2,
-    y: proposedBounds.y + proposedBounds.height / 2
-  };
-  const display = screen.getDisplayNearestPoint(center);
-  const position = clampWindowPosition(proposedBounds, display.workArea);
-  mainWindow.setPosition(position.x, position.y, false);
+function hasNoDragPayload(args) {
+  return args.length === 0;
 }
 
-ipcMain.on("dash:move-window", handleWindowMove);
+function isCurrentTrustedSender(event, args) {
+  return hasNoDragPayload(args) && isTrustedDashSender(event, mainWindow);
+}
+
+function handleWindowDragStart(event, ...args) {
+  if (!isCurrentTrustedSender(event, args) || !windowDragController ||
+      !mainWindow || mainWindow.isDestroyed()) return;
+  windowDragController.end();
+  windowDragController.begin();
+}
+
+function handleWindowDragMove(event, ...args) {
+  if (!isCurrentTrustedSender(event, args) || !windowDragController ||
+      !mainWindow || mainWindow.isDestroyed()) return;
+  windowDragController.move();
+}
+
+function handleWindowDragEnd(event, ...args) {
+  if (!isCurrentTrustedSender(event, args)) return;
+  windowDragController?.end();
+}
+
+function handleDragDiagnostic(event, request) {
+  if (
+    !DRAG_DIAGNOSTICS_ENABLED ||
+    !isTrustedDashSender(event, mainWindow) ||
+    !isValidDragDiagnostic(request) ||
+    !mainWindow ||
+    mainWindow.isDestroyed() ||
+    !diagnosticLogPath
+  ) {
+    return;
+  }
+
+  const bounds = mainWindow.getBounds();
+  const contentBounds = mainWindow.getContentBounds();
+  const display = screen.getDisplayMatching(bounds);
+  let physicalBounds = null;
+  if (process.platform === "win32" && typeof screen.dipToScreenRect === "function") {
+    physicalBounds = screen.dipToScreenRect(mainWindow, bounds);
+  }
+  const record = {
+    receivedAt: new Date().toISOString(),
+    dragId: request.dragId,
+    event: request.event,
+    renderer: request.renderer,
+    pointer: request.pointer,
+    native: {
+      bounds,
+      contentBounds,
+      physicalBounds,
+      cursorScreenPoint: screen.getCursorScreenPoint(),
+      configuredSize: { width: WINDOW_WIDTH, height: WINDOW_HEIGHT },
+      display: {
+        id: display.id,
+        scaleFactor: display.scaleFactor,
+        bounds: display.bounds,
+        workArea: display.workArea
+      }
+    }
+  };
+
+  diagnosticWriteQueue = diagnosticWriteQueue
+    .then(() => fs.appendFile(diagnosticLogPath, JSON.stringify(record) + "\n", "utf8"))
+    .catch((error) => {
+      console.error("Dash drag diagnostics could not write a record:", error);
+    });
+}
+
+ipcMain.on("dash:begin-window-drag", handleWindowDragStart);
+ipcMain.on("dash:move-window-drag", handleWindowDragMove);
+ipcMain.on("dash:end-window-drag", handleWindowDragEnd);
+if (DRAG_DIAGNOSTICS_ENABLED) {
+  ipcMain.on("dash:drag-diagnostic", handleDragDiagnostic);
+}
 
 function createWindow() {
   const { x, y } = getInitialPosition();
@@ -165,21 +230,55 @@ function createWindow() {
     y,
     show: false,
     frame: false,
+    // A frameless Windows window otherwise retains the native thick resize
+    // frame by default. Dash's image fills the client area, so edge drags can
+    // be interpreted by Windows as native window resizing.
+    thickFrame: false,
     transparent: true,
     backgroundColor: "#00000000",
     hasShadow: false,
     resizable: false,
+    minWidth: WINDOW_WIDTH,
+    maxWidth: WINDOW_WIDTH,
+    minHeight: WINDOW_HEIGHT,
+    maxHeight: WINDOW_HEIGHT,
     maximizable: false,
     fullscreenable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
+      additionalArguments: DRAG_DIAGNOSTICS_ENABLED ? ["--dash-diagnostics"] : [],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
     }
   });
+
+  windowDragController = createWindowDragController({
+    getCursorScreenPoint: () => screen.getCursorScreenPoint(),
+    getWindowPosition: () => mainWindow.getPosition(),
+    setWindowPosition: (nextX, nextY) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setPosition(nextX, nextY, false);
+      }
+    },
+    getDisplayNearestPoint: (point) => screen.getDisplayNearestPoint(point),
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT
+  });
+
+  mainWindow.on("will-resize", (event, nextBounds) => {
+    if (nextBounds.width !== WINDOW_WIDTH || nextBounds.height !== WINDOW_HEIGHT) {
+      event.preventDefault();
+    }
+  });
+
+  mainWindow.webContents.on("did-start-navigation", (_event, _url, _isInPlace, isMainFrame) => {
+    if (isMainFrame) windowDragController?.end();
+  });
+  mainWindow.webContents.on("render-process-gone", () => windowDragController?.end());
+  mainWindow.webContents.on("destroyed", () => windowDragController?.end());
 
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event, navigationUrl) => {
@@ -200,6 +299,8 @@ function createWindow() {
   });
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.on("closed", () => {
+    windowDragController?.end();
+    windowDragController = null;
     mainWindow = null;
   });
   mainWindow.loadURL("app://dash/index.html");
@@ -216,6 +317,14 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     await registerAppProtocol();
+    if (DRAG_DIAGNOSTICS_ENABLED) {
+      await fs.mkdir(app.getPath("userData"), { recursive: true });
+      diagnosticLogPath = path.join(
+        app.getPath("userData"),
+        "drag-diagnostics-" + new Date().toISOString().replace(/[:.]/g, "-") + ".jsonl"
+      );
+      console.info("Dash drag diagnostics enabled. Output:", diagnosticLogPath);
+    }
     createWindow();
 
     app.on("activate", () => {
@@ -225,5 +334,12 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
+  });
+
+  app.on("before-quit", (event) => {
+    if (!DRAG_DIAGNOSTICS_ENABLED || diagnosticShutdownPending) return;
+    event.preventDefault();
+    diagnosticShutdownPending = true;
+    diagnosticWriteQueue.finally(() => app.quit());
   });
 }

@@ -28,7 +28,8 @@ try {
     keyboardTarget: window,
     documentRef: document,
     controller,
-    desktopBridge: window.dash
+    desktopBridge: window.dash,
+    diagnosticsBridge: window.dashDiagnostics ?? null
   });
 
   // Observable startup state for the Windows smoke test; no renderer API is

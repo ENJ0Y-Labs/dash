@@ -16,14 +16,15 @@ function isEditableElement(element) {
 }
 
 const DRAG_THRESHOLD = 6;
-const MAX_MOVEMENT_DELTA = 200;
+let diagnosticDragSequence = 0;
 
 function createCharacterInteractions({
   characterElement,
   keyboardTarget,
   documentRef,
   controller,
-  desktopBridge = null
+  desktopBridge = null,
+  diagnosticsBridge = null
 }) {
   if (!characterElement || typeof characterElement.addEventListener !== "function" ||
       typeof characterElement.removeEventListener !== "function") {
@@ -38,8 +39,14 @@ function createCharacterInteractions({
       typeof controller.requestState !== "function") {
     throw new TypeError("A compatible animation controller is required");
   }
-  if (desktopBridge !== null && typeof desktopBridge.moveWindowBy !== "function") {
-    throw new TypeError("The desktop bridge must provide moveWindowBy");
+  if (desktopBridge !== null &&
+      ["beginWindowDrag", "moveWindowDrag", "endWindowDrag"].some(
+        (method) => typeof desktopBridge[method] !== "function"
+      )) {
+    throw new TypeError("The desktop bridge must provide the window drag lifecycle methods");
+  }
+  if (diagnosticsBridge !== null && typeof diagnosticsBridge.recordDragEvent !== "function") {
+    throw new TypeError("The diagnostics bridge must provide recordDragEvent");
   }
 
   let destroyed = false;
@@ -57,6 +64,63 @@ function createCharacterInteractions({
     controller.playOnce("yawn");
   }
 
+  function recordDiagnostic(state, name, event, moveRequestSent = false) {
+    if (!diagnosticsBridge) return;
+
+    try {
+      const container = documentRef?.querySelector?.("#app") || characterElement.parentElement;
+      const toRect = (element) => {
+        if (!element || typeof element.getBoundingClientRect !== "function") return null;
+        const rect = element.getBoundingClientRect();
+        return {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          left: rect.left
+        };
+      };
+      const computedStyle = typeof keyboardTarget.getComputedStyle === "function"
+        ? keyboardTarget.getComputedStyle(characterElement)
+        : null;
+
+      diagnosticsBridge.recordDragEvent({
+        dragId: state.dragId,
+        event: name,
+        renderer: {
+          timestamp: keyboardTarget.performance?.now?.() ?? 0,
+          viewport: {
+            width: keyboardTarget.innerWidth,
+            height: keyboardTarget.innerHeight
+          },
+          devicePixelRatio: keyboardTarget.devicePixelRatio,
+          containerRect: toRect(container),
+          imageRect: toRect(characterElement),
+          naturalImage: {
+            width: characterElement.naturalWidth,
+            height: characterElement.naturalHeight
+          },
+          computedTransform: computedStyle?.transform ?? "unavailable"
+        },
+        pointer: {
+          clientX: Number.isFinite(event?.clientX) ? event.clientX : 0,
+          clientY: Number.isFinite(event?.clientY) ? event.clientY : 0,
+          movementX: Number.isFinite(event?.movementX) ? event.movementX : 0,
+          movementY: Number.isFinite(event?.movementY) ? event.movementY : 0,
+          // Relative deltas are intentionally no longer sent to the main process.
+          sentDeltaX: 0,
+          sentDeltaY: 0,
+          sentMoveRequest: moveRequestSent
+        }
+      });
+    } catch {
+      // A diagnostic failure must never interrupt normal pointer handling.
+    }
+  }
+
   function handlePointerDown(event) {
     if (destroyed || pointerState || event.button !== 0 || event.isPrimary === false) return;
     if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
@@ -65,12 +129,15 @@ function createCharacterInteractions({
     const pointerId = Number.isFinite(event.pointerId) ? event.pointerId : 1;
     pointerState = {
       pointerId,
+      dragId: diagnosticsBridge
+        ? "drag-" + Date.now() + "-" + (++diagnosticDragSequence)
+        : null,
       startX: event.clientX,
       startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
       dragging: false
     };
+
+    recordDiagnostic(pointerState, "pointerdown", event);
 
     try {
       characterElement.setPointerCapture?.(pointerId);
@@ -78,13 +145,6 @@ function createCharacterInteractions({
       // Pointer capture can fail if the pointer is no longer active.
       pointerState = null;
     }
-  }
-
-  function sendMovement(deltaX, deltaY) {
-    if (!desktopBridge || (deltaX === 0 && deltaY === 0)) return;
-    const safeX = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaX));
-    const safeY = Math.max(-MAX_MOVEMENT_DELTA, Math.min(MAX_MOVEMENT_DELTA, deltaY));
-    desktopBridge.moveWindowBy(safeX, safeY);
   }
 
   function handlePointerMove(event) {
@@ -98,19 +158,27 @@ function createCharacterInteractions({
         event.clientY - state.startY
       );
       if (distance < DRAG_THRESHOLD) return;
+
       state.dragging = true;
       characterElement.classList?.add("is-dragging");
+      desktopBridge?.beginWindowDrag();
+      recordDiagnostic(state, "drag-start", event);
     }
 
     event.preventDefault?.();
-    sendMovement(event.clientX - state.lastX, event.clientY - state.lastY);
-    state.lastX = event.clientX;
-    state.lastY = event.clientY;
+    recordDiagnostic(state, "before-move", event, Boolean(desktopBridge));
+    desktopBridge?.moveWindowDrag();
+    recordDiagnostic(state, "after-move", event, Boolean(desktopBridge));
   }
 
   function finishPointer(event) {
     if (!pointerState || event.pointerId !== pointerState.pointerId) return;
-    if (pointerState.dragging) suppressNextClick = true;
+    const state = pointerState;
+    recordDiagnostic(state, event.type, event);
+    if (state.dragging) {
+      suppressNextClick = true;
+      desktopBridge?.endWindowDrag();
+    }
     pointerState = null;
     characterElement.classList?.remove("is-dragging");
   }
@@ -151,6 +219,7 @@ function createCharacterInteractions({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if (pointerState?.dragging) desktopBridge?.endWindowDrag();
       pointerState = null;
       characterElement.classList?.remove("is-dragging");
       characterElement.removeEventListener("click", handleCharacterClick);

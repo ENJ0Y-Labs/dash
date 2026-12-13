@@ -1,15 +1,3 @@
-const MAX_MOVEMENT_DELTA = 200;
-
-function isValidMovementRequest(request) {
-  if (!request || typeof request !== "object" || Array.isArray(request)) return false;
-  const keys = Object.keys(request);
-  if (keys.length !== 2 || !keys.includes("deltaX") || !keys.includes("deltaY")) return false;
-  return Number.isFinite(request.deltaX) &&
-    Number.isFinite(request.deltaY) &&
-    Math.abs(request.deltaX) <= MAX_MOVEMENT_DELTA &&
-    Math.abs(request.deltaY) <= MAX_MOVEMENT_DELTA;
-}
-
 function isTrustedDashSender(event, mainWindow) {
   if (!event || !mainWindow || mainWindow.isDestroyed?.()) return false;
   if (event.sender !== mainWindow.webContents) return false;
@@ -49,9 +37,82 @@ function clampWindowPosition(bounds, workArea) {
   };
 }
 
+function createWindowDragController({
+  getCursorScreenPoint,
+  getWindowPosition,
+  setWindowPosition,
+  getDisplayNearestPoint,
+  width,
+  height
+}) {
+  if (typeof getCursorScreenPoint !== "function" ||
+      typeof getWindowPosition !== "function" ||
+      typeof setWindowPosition !== "function" ||
+      typeof getDisplayNearestPoint !== "function" ||
+      !Number.isInteger(width) || width <= 0 ||
+      !Number.isInteger(height) || height <= 0) {
+    throw new TypeError("Valid window drag dependencies and fixed dimensions are required");
+  }
+
+  let cursorOffset = null;
+  let lastTarget = null;
+
+  function begin() {
+    const cursor = getCursorScreenPoint();
+    const position = getWindowPosition();
+    if (!cursor || !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y) ||
+        !Array.isArray(position) || position.length < 2 ||
+        !Number.isFinite(position[0]) || !Number.isFinite(position[1])) {
+      return false;
+    }
+
+    cursorOffset = {
+      x: cursor.x - position[0],
+      y: cursor.y - position[1]
+    };
+    lastTarget = { x: position[0], y: position[1] };
+    return true;
+  }
+
+  function move() {
+    if (!cursorOffset) return false;
+
+    const cursor = getCursorScreenPoint();
+    if (!cursor || !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) return false;
+
+    const proposedBounds = {
+      x: cursor.x - cursorOffset.x,
+      y: cursor.y - cursorOffset.y,
+      width,
+      height
+    };
+    const center = {
+      x: proposedBounds.x + width / 2,
+      y: proposedBounds.y + height / 2
+    };
+    const display = getDisplayNearestPoint(center);
+    if (!display?.workArea) return false;
+
+    const target = clampWindowPosition(proposedBounds, display.workArea);
+    if (target.x === lastTarget.x && target.y === lastTarget.y) return false;
+
+    // Save the absolute target, not a delta. Repeated samples of a stationary
+    // cursor therefore cannot accumulate rounding error or cause oscillation.
+    lastTarget = target;
+    setWindowPosition(target.x, target.y);
+    return true;
+  }
+
+  function end() {
+    cursorOffset = null;
+    lastTarget = null;
+  }
+
+  return Object.freeze({ begin, move, end, isDragging: () => cursorOffset !== null });
+}
+
 module.exports = {
-  MAX_MOVEMENT_DELTA,
   clampWindowPosition,
-  isTrustedDashSender,
-  isValidMovementRequest
+  createWindowDragController,
+  isTrustedDashSender
 };
