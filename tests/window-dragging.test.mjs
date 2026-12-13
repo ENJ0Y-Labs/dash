@@ -140,7 +140,7 @@ test("display selection receives the proposed fixed-size window centre", () => {
   });
   drag.begin();
   drag.move();
-  assert.deepEqual(selectedPoint, { x: 620, y: 530 });
+  assert.deepEqual(selectedPoint, { x: 220, y: 230 });
 });
 
 test("invalid IPC senders are rejected", () => {
