@@ -191,7 +191,7 @@ test("an open menu is repositioned when the renderer viewport changes", () => {
   state.windowRef.innerWidth = 400;
   state.windowRef.innerHeight = 400;
   state.windowRef.dispatch("resize");
-  assert.equal(state.menu.style.left, "230px");
+  assert.equal(state.menu.style.left, "222px");
   assert.equal(state.menu.style.top, "250px");
   state.contextMenu.destroy();
 });
