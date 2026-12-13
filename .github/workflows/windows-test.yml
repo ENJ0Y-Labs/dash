@@ -50,6 +50,9 @@ jobs:
       - name: Run focused context menu tests
         run: node --test tests/context-menu.test.mjs
 
+      - name: Run focused desktop action security tests
+        run: node --test tests/desktop-actions.test.mjs
+
       - name: Run unit tests
         run: npm test
 
