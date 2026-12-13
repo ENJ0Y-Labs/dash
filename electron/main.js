@@ -6,6 +6,7 @@ const {
   isTrustedDashSender
 } = require("./window-dragging.cjs");
 const { isValidDragDiagnostic } = require("./drag-diagnostics.cjs");
+const { isTrustedNoPayloadAction } = require("./desktop-actions.cjs");
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "app",
@@ -168,7 +169,7 @@ function handleWindowDragEnd(event, ...args) {
 }
 
 function handleExitApp(event, ...args) {
-  if (args.length !== 0 || !isTrustedDashSender(event, mainWindow)) return;
+  if (!isTrustedNoPayloadAction(event, mainWindow, args)) return;
   app.quit();
 }
 
