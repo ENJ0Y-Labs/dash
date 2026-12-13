@@ -144,7 +144,8 @@ function createContextMenu({
     if (destroyed) return;
     if (!isOpen) {
       const opensMenu = event.key === "ContextMenu" ||
-        (event.key === "F10" && event.shiftKey === true);
+        (event.key === "F10" && event.shiftKey === true) ||
+        event.key === "Enter" || event.key === " ";
       const triggerHasFocus = documentRef.activeElement === triggerElement ||
         event.target === triggerElement;
       if (opensMenu && triggerHasFocus) {
@@ -179,6 +180,9 @@ function createContextMenu({
       case "Enter":
       case " ":
         activateCurrentItem(event);
+        break;
+      case "Tab":
+        close({ restoreFocus: true });
         break;
       default:
         break;
