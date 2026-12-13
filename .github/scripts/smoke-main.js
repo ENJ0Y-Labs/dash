@@ -206,7 +206,7 @@ async function run() {
   );
 
   // ---- Custom context menu: pointer, keyboard, actions and dismissal ----
-  const contextMenuSmoke = JSON.parse(await win.webContents.executeJavaScript(`JSON.stringify((() => {
+  const contextMenuSmoke = JSON.parse(await win.webContents.executeJavaScript(`JSON.stringify((async () => {
     const image = document.querySelector(".pet-image");
     const menu = document.querySelector("#dash-context-menu");
     const wake = menu?.querySelector('[data-action="wake"]');
