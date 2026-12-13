@@ -32,6 +32,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
@@ -42,8 +44,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run focused character interaction tests
+        run: node --test tests/character-interactions.test.mjs
+
       - name: Run unit tests
         run: npm test
+
+      - name: Check diff whitespace against approved base
+        run: git diff --check 0a37d7766d93958c35a2a81e22d1d996de6d0a5b ${{ github.sha }}
 
       - name: Audit dependencies
         run: npm audit
