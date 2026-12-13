@@ -107,9 +107,7 @@ function createWindowRoamingController({
     const y = Math.round(clamp(requestedY, minimumY, maximumY));
     const nextX = Math.round(x);
     const current = readBounds();
-    if (current.x !== nextX || current.y !== y) {
-      setWindowPosition(nextX, y);
-    }
+    if (current.x !== nextX || current.y !== y) setWindowPosition(nextX, y);
     return { x: nextX, y };
   }
 
@@ -134,9 +132,7 @@ function createWindowRoamingController({
 
       const area = readDisplay();
       const bounds = readBounds();
-      const returnX = direction === 1
-        ? area.x - width
-        : area.x + area.width;
+      const returnX = direction === 1 ? area.x - width : area.x + area.width;
       applyPosition(returnX, bounds.y, area);
       hiddenRemainingMs = config.hiddenDurationMs;
       setHidden(false);
@@ -169,14 +165,12 @@ function createWindowRoamingController({
       enterHidden(area.x - width, bounds.y, area);
       return;
     }
-
     if (direction === -1 && nextX + width <= area.x) {
       enterHidden(rightBoundary, bounds.y, area);
       return;
     }
 
-    const safeX = clamp(nextX, area.x - width, rightBoundary);
-    applyPosition(safeX, bounds.y, area);
+    applyPosition(clamp(nextX, area.x - width, rightBoundary), bounds.y, area);
     scheduleFrame();
   }
 
@@ -192,9 +186,7 @@ function createWindowRoamingController({
     hiddenRemainingMs = config.hiddenDurationMs;
     setHidden(false);
 
-    const startX = direction === 1
-      ? area.x
-      : area.x + area.width - width;
+    const startX = direction === 1 ? area.x : area.x + area.width - width;
     const startY = area.y + area.height - height;
     applyPosition(startX, startY, area);
     lastTickAt = now();
@@ -231,9 +223,8 @@ function createWindowRoamingController({
     }
 
     paused = false;
-    if (hidden) {
-      scheduleHiddenReturn();
-    } else {
+    if (hidden) scheduleHiddenReturn();
+    else {
       lastTickAt = now();
       scheduleFrame();
     }
