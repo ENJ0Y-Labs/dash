@@ -48,6 +48,7 @@ function createWindowRoamingController({
   let active = false;
   const pauseReasons = new Set();
   let hidden = false;
+  let reentering = false;
   let destroyed = false;
   let direction = 1;
   let frameTimer = null;
@@ -119,7 +120,7 @@ function createWindowRoamingController({
   }
 
   function scheduleFrame() {
-    if (!active || pauseReasons.size > 0 || hidden || destroyed || frameTimer !== null) return;
+    if (!active || pauseReasons.size > 0 || hidden && !reentering || destroyed || frameTimer !== null) return;
     frameTimer = scheduler.setTimeout(tick, config.updateIntervalMs);
   }
 
@@ -135,7 +136,7 @@ function createWindowRoamingController({
       const returnX = direction === 1 ? area.x - width : area.x + area.width;
       applyPosition(returnX, bounds.y, area);
       hiddenRemainingMs = config.hiddenDurationMs;
-      setHidden(false);
+      reentering = true;
       lastTickAt = now();
       scheduleFrame();
     }, hiddenRemainingMs);
@@ -144,13 +145,14 @@ function createWindowRoamingController({
   function enterHidden(x, y, area) {
     applyPosition(x, y, area);
     hiddenRemainingMs = config.hiddenDurationMs;
+    reentering = false;
     setHidden(true);
     scheduleHiddenReturn();
   }
 
   function tick() {
     frameTimer = null;
-    if (!active || pauseReasons.size > 0 || hidden || destroyed) return;
+    if (!active || pauseReasons.size > 0 || hidden && !reentering || destroyed) return;
 
     const currentTime = now();
     const elapsedSeconds = Math.max(0, (currentTime - lastTickAt) / 1000);
@@ -170,7 +172,15 @@ function createWindowRoamingController({
       return;
     }
 
-    applyPosition(clamp(nextX, area.x - width, rightBoundary), bounds.y, area);
+    const safeX = clamp(nextX, area.x - width, rightBoundary);
+    applyPosition(safeX, bounds.y, area);
+    if (reentering && (
+      direction === 1 && safeX + width > area.x ||
+      direction === -1 && safeX < rightBoundary
+    )) {
+      reentering = false;
+      setHidden(false);
+    }
     scheduleFrame();
   }
 
@@ -184,6 +194,7 @@ function createWindowRoamingController({
     active = true;
     pauseReasons.clear();
     hiddenRemainingMs = config.hiddenDurationMs;
+    reentering = false;
     setHidden(false);
 
     const startX = direction === 1 ? area.x : area.x + area.width - width;
@@ -229,7 +240,8 @@ function createWindowRoamingController({
     else pauseReasons.add("display");
     if (pauseReasons.size > 0) return true;
 
-    if (hidden) scheduleHiddenReturn();
+    if (hidden && reentering) scheduleFrame();
+    else if (hidden) scheduleHiddenReturn();
     else {
       lastTickAt = now();
       scheduleFrame();
@@ -262,7 +274,7 @@ function createWindowRoamingController({
     resume,
     stop,
     destroy,
-    getState: () => Object.freeze({ active, paused: pauseReasons.size > 0, hidden, direction })
+    getState: () => Object.freeze({ active, paused: pauseReasons.size > 0, hidden, reentering, direction })
   });
 }
 

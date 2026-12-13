@@ -116,7 +116,7 @@ test("hidden state suspends movement updates and re-enters after its bounded del
   harness.scheduler.advance(500);
   assert.equal(harness.positions.length, positionCount);
   assert.equal(harness.controller.getState().hidden, true);
-  harness.scheduler.advance(500);
+  harness.scheduler.advance(550);
   assert.equal(harness.controller.getState().hidden, false);
   assert.deepEqual(harness.visibility, [true, false]);
   assert.equal(harness.scheduler.activeCount, 1);
