@@ -9,6 +9,15 @@ const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "dash-diagnostics-smok
 app.setPath("userData", userDataDir);
 require(path.join(__dirname, "../../electron/main.js"));
 
+const watchdog = setTimeout(() => {
+  console.error("Drag diagnostics smoke test timed out");
+  app.exit(1);
+}, 30000);
+process.on("exit", () => {
+  clearTimeout(watchdog);
+  fs.rmSync(userDataDir, { recursive: true, force: true });
+});
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(read, timeoutMs = 10000) {
   const deadline = Date.now() + timeoutMs;
@@ -23,7 +32,7 @@ async function waitFor(read, timeoutMs = 10000) {
 async function run() {
   await app.whenReady();
   const win = await waitFor(() => BrowserWindow.getAllWindows()[0]);
-  await waitFor(() => !win.webContents.isLoading());
+  await waitFor(() => win.webContents.getURL() === "app://dash/index.html" && !win.webContents.isLoading());
 
   const exposure = JSON.parse(await win.webContents.executeJavaScript(
     "JSON.stringify({ bridge: typeof window.dashDiagnostics, frozen: Object.isFrozen(window.dashDiagnostics), keys: Object.keys(window.dashDiagnostics || {}).length, method: typeof window.dashDiagnostics?.recordDragEvent })"
@@ -71,15 +80,9 @@ async function run() {
   console.log("PASS: opt-in preload capability is frozen and scoped");
   console.log("PASS: trusted renderer diagnostic IPC is validated and written to JSONL");
   console.log("PASS: native bounds, display scale/work area, viewport, and image rectangle are captured");
-
-  const quit = new Promise((resolve) => app.once("quit", resolve));
-  win.close();
-  await quit;
+  win.destroy();
+  app.exit(0);
 }
-
-app.on("quit", () => {
-  fs.rmSync(userDataDir, { recursive: true, force: true });
-});
 
 run().catch((error) => {
   console.error("Drag diagnostics smoke test failed:", error);
