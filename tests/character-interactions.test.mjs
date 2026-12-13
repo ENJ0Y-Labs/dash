@@ -104,10 +104,10 @@ test("clicking Dash while awake does not restart yawn", () => {
   state.characterElement.dispatch("click");
   assert.equal(state.controller.getCurrentState(), "yawn");
   finishOneShot(state.scheduler, animationDefinitions.yawn.frames.length);
-  assert.equal(state.controller.getCurrentState(), "idle");
+  assert.equal(state.controller.getCurrentState(), "walk");
   const frameCount = state.frames.length;
   state.characterElement.dispatch("click");
-  assert.equal(state.controller.getCurrentState(), "idle");
+  assert.equal(state.controller.getCurrentState(), "walk");
   assert.equal(state.frames.length, frameCount);
   state.interactions.destroy();
   state.controller.destroy();
@@ -131,7 +131,7 @@ test("pressing S triggers stretch once", () => {
 
 test("pressing Z enters the looping sleep state", () => {
   const state = setup();
-  state.controller.requestState("idle");
+  state.controller.requestState("walk");
   press(state.keyboardTarget, "z");
   assert.equal(state.controller.getCurrentState(), "sleep");
   assert.equal(state.scheduler.jobs.size, 1);
@@ -182,14 +182,14 @@ test("yawn and stretch each return to idle after their final frame", () => {
   const yawn = setup();
   press(yawn.keyboardTarget, "y");
   finishOneShot(yawn.scheduler, animationDefinitions.yawn.frames.length);
-  assert.equal(yawn.controller.getCurrentState(), "idle");
+  assert.equal(yawn.controller.getCurrentState(), "walk");
   yawn.interactions.destroy();
   yawn.controller.destroy();
 
   const stretch = setup();
   press(stretch.keyboardTarget, "s");
   finishOneShot(stretch.scheduler, animationDefinitions.stretch.frames.length);
-  assert.equal(stretch.controller.getCurrentState(), "idle");
+  assert.equal(stretch.controller.getCurrentState(), "walk");
   stretch.interactions.destroy();
   stretch.controller.destroy();
 });

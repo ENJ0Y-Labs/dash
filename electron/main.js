@@ -12,13 +12,6 @@ const {
   isTrustedRoamingDirectionRequest,
   isTrustedRoamingNoPayloadAction
 } = require("./roaming-actions.cjs");
-const {
-  createWindowRoamingController
-} = require("./window-roaming.cjs");
-const {
-  isTrustedRoamingDirectionRequest,
-  isTrustedRoamingNoPayloadAction
-} = require("./roaming-actions.cjs");
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "app",
@@ -54,7 +47,7 @@ let diagnosticWriteQueue = Promise.resolve();
 let diagnosticShutdownPending = false;
 let windowDragController = null;
 let windowRoamingController = null;
-let windowRoamingController = null;
+
 
 function response(status, message, headers = {}) {
   return new Response(message, {
@@ -215,31 +208,6 @@ function handleResumeRoaming(event, ...args) {
   windowRoamingController?.resume();
 }
 
-function handleStartRoaming(event, direction, ...args) {
-  if (!isTrustedRoamingDirectionRequest(event, mainWindow, [direction, ...args])) return;
-  windowRoamingController?.start(direction);
-}
-
-function handleSetRoamingDirection(event, direction, ...args) {
-  if (!isTrustedRoamingDirectionRequest(event, mainWindow, [direction, ...args])) return;
-  windowRoamingController?.setDirection(direction);
-}
-
-function handleStopRoaming(event, ...args) {
-  if (!isTrustedRoamingNoPayloadAction(event, mainWindow, args)) return;
-  windowRoamingController?.stop();
-}
-
-function handlePauseRoaming(event, ...args) {
-  if (!isTrustedRoamingNoPayloadAction(event, mainWindow, args)) return;
-  windowRoamingController?.pause();
-}
-
-function handleResumeRoaming(event, ...args) {
-  if (!isTrustedRoamingNoPayloadAction(event, mainWindow, args)) return;
-  windowRoamingController?.resume();
-}
-
 function handleDragDiagnostic(event, request) {
   if (
     !DRAG_DIAGNOSTICS_ENABLED ||
@@ -296,11 +264,6 @@ ipcMain.on("dash:set-roaming-direction", handleSetRoamingDirection);
 ipcMain.on("dash:stop-roaming", handleStopRoaming);
 ipcMain.on("dash:pause-roaming", handlePauseRoaming);
 ipcMain.on("dash:resume-roaming", handleResumeRoaming);
-ipcMain.on("dash:start-roaming", handleStartRoaming);
-ipcMain.on("dash:set-roaming-direction", handleSetRoamingDirection);
-ipcMain.on("dash:stop-roaming", handleStopRoaming);
-ipcMain.on("dash:pause-roaming", handlePauseRoaming);
-ipcMain.on("dash:resume-roaming", handleResumeRoaming);
 if (DRAG_DIAGNOSTICS_ENABLED) {
   ipcMain.on("dash:drag-diagnostic", handleDragDiagnostic);
 }
@@ -337,23 +300,6 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true
     }
-  });
-
-  windowRoamingController = createWindowRoamingController({
-    getWindowBounds: () => mainWindow.getBounds(),
-    getPrimaryDisplayWorkArea: () => screen.getPrimaryDisplay().workArea,
-    setWindowPosition: (nextX, nextY) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.setPosition(nextX, nextY, false);
-      }
-    },
-    onVisibilityChange: (hidden) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send("dash:roaming-visibility", hidden);
-      }
-    },
-    width: WINDOW_WIDTH,
-    height: WINDOW_HEIGHT
   });
 
   windowRoamingController = createWindowRoamingController({
