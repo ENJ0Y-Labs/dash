@@ -255,6 +255,37 @@ async function run() {
     `actual=(${bounds.x},${bounds.y}) expected=(${expectedX},${expectedY})`
   );
 
+  // ---- Narrow preload bridge and native movement IPC ----
+  const movementBefore = win.getBounds();
+  const movementAccepted = await win.webContents.executeJavaScript("window.dash.moveWindowBy(17, 11)");
+  const movementAfter = await waitFor(() => {
+    const current = win.getBounds();
+    return current.x === movementBefore.x + 17 && current.y === movementBefore.y + 11
+      ? current
+      : null;
+  }, 3000, 50);
+  check(
+    "window-move-ipc",
+    "Scoped preload method moves the native window by the requested relative delta",
+    movementAccepted === true && Boolean(movementAfter),
+    JSON.stringify({ accepted: movementAccepted, before: movementBefore, after: win.getBounds() })
+  );
+  const invalidMovementRejected = await win.webContents.executeJavaScript(
+    "window.dash.moveWindowBy(201, 0) === false"
+  );
+  check(
+    "window-move-invalid-delta",
+    "Preload bridge rejects movement deltas outside the safe bound",
+    invalidMovementRejected === true
+  );
+  if (movementAfter) {
+    await win.webContents.executeJavaScript("window.dash.moveWindowBy(-17, -11)");
+    await waitFor(() => {
+      const current = win.getBounds();
+      return current.x === movementBefore.x && current.y === movementBefore.y;
+    }, 3000, 50);
+  }
+
   // ---- Window flags ----
   const content = win.getContentBounds();
   check(
@@ -286,7 +317,8 @@ async function run() {
       module: typeof module,
       dash: typeof window.dash,
       dashFrozen: typeof window.dash === "object" && window.dash !== null ? Object.isFrozen(window.dash) : null,
-      dashKeys: typeof window.dash === "object" && window.dash !== null ? Object.keys(window.dash).length : null
+      dashKeys: typeof window.dash === "object" && window.dash !== null ? Object.keys(window.dash).length : null,
+      dashMoveWindowBy: typeof window.dash?.moveWindowBy
     })`)
   );
   check(
@@ -299,9 +331,13 @@ async function run() {
   // preload ran by observing the bridge it exposes.
   check("preload-executed", "Existing preload ran (window.dash bridge exists)", exposure.dash === "object");
   check(
-    "bridge-empty-frozen",
-    "window.dash bridge is a frozen, empty object",
-    exposure.dash === "object" && exposure.dashFrozen === true && exposure.dashKeys === 0
+    "bridge-scoped-frozen",
+    "window.dash is frozen and exposes only the scoped movement method",
+    exposure.dash === "object" &&
+      exposure.dashFrozen === true &&
+      exposure.dashKeys === 1 &&
+      exposure.dashMoveWindowBy === "function",
+    JSON.stringify(exposure)
   );
 
   const popupResult = await win.webContents.executeJavaScript("window.open('about:blank') === null");

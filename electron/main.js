@@ -1,6 +1,11 @@
-const { app, BrowserWindow, protocol, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, protocol, screen } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const {
+  clampWindowPosition,
+  isTrustedDashSender,
+  isValidMovementRequest
+} = require("./window-dragging.cjs");
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "app",
@@ -129,6 +134,27 @@ function getInitialPosition() {
     y: Math.round(y + height - WINDOW_HEIGHT - SCREEN_MARGIN)
   };
 }
+
+function handleWindowMove(event, request) {
+  if (!isTrustedDashSender(event, mainWindow) || !isValidMovementRequest(request)) return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  const bounds = mainWindow.getBounds();
+  const proposedBounds = {
+    ...bounds,
+    x: bounds.x + request.deltaX,
+    y: bounds.y + request.deltaY
+  };
+  const center = {
+    x: proposedBounds.x + proposedBounds.width / 2,
+    y: proposedBounds.y + proposedBounds.height / 2
+  };
+  const display = screen.getDisplayNearestPoint(center);
+  const position = clampWindowPosition(proposedBounds, display.workArea);
+  mainWindow.setPosition(position.x, position.y, false);
+}
+
+ipcMain.on("dash:move-window", handleWindowMove);
 
 function createWindow() {
   const { x, y } = getInitialPosition();
