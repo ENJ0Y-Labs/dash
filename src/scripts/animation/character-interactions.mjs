@@ -65,52 +65,56 @@ function createCharacterInteractions({
   function recordDiagnostic(state, name, event, sentDeltaX = 0, sentDeltaY = 0) {
     if (!diagnosticsBridge) return;
 
-    const container = documentRef?.querySelector?.("#app") || characterElement.parentElement;
-    const toRect = (element) => {
-      if (!element || typeof element.getBoundingClientRect !== "function") return null;
-      const rect = element.getBoundingClientRect();
-      return {
-        x: rect.x,
-        y: rect.y,
-        width: rect.width,
-        height: rect.height,
-        top: rect.top,
-        right: rect.right,
-        bottom: rect.bottom,
-        left: rect.left
+    try {
+      const container = documentRef?.querySelector?.("#app") || characterElement.parentElement;
+      const toRect = (element) => {
+        if (!element || typeof element.getBoundingClientRect !== "function") return null;
+        const rect = element.getBoundingClientRect();
+        return {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          left: rect.left
+        };
       };
-    };
-    const computedStyle = typeof keyboardTarget.getComputedStyle === "function"
-      ? keyboardTarget.getComputedStyle(characterElement)
-      : null;
+      const computedStyle = typeof keyboardTarget.getComputedStyle === "function"
+        ? keyboardTarget.getComputedStyle(characterElement)
+        : null;
 
-    diagnosticsBridge.recordDragEvent({
-      dragId: state.dragId,
-      event: name,
-      renderer: {
-        timestamp: keyboardTarget.performance?.now?.() ?? 0,
-        viewport: {
-          width: keyboardTarget.innerWidth,
-          height: keyboardTarget.innerHeight
+      diagnosticsBridge.recordDragEvent({
+        dragId: state.dragId,
+        event: name,
+        renderer: {
+          timestamp: keyboardTarget.performance?.now?.() ?? 0,
+          viewport: {
+            width: keyboardTarget.innerWidth,
+            height: keyboardTarget.innerHeight
+          },
+          devicePixelRatio: keyboardTarget.devicePixelRatio,
+          containerRect: toRect(container),
+          imageRect: toRect(characterElement),
+          naturalImage: {
+            width: characterElement.naturalWidth,
+            height: characterElement.naturalHeight
+          },
+          computedTransform: computedStyle?.transform ?? "unavailable"
         },
-        devicePixelRatio: keyboardTarget.devicePixelRatio,
-        containerRect: toRect(container),
-        imageRect: toRect(characterElement),
-        naturalImage: {
-          width: characterElement.naturalWidth,
-          height: characterElement.naturalHeight
-        },
-        computedTransform: computedStyle?.transform ?? "unavailable"
-      },
-      pointer: {
-        clientX: Number.isFinite(event?.clientX) ? event.clientX : 0,
-        clientY: Number.isFinite(event?.clientY) ? event.clientY : 0,
-        movementX: Number.isFinite(event?.movementX) ? event.movementX : 0,
-        movementY: Number.isFinite(event?.movementY) ? event.movementY : 0,
-        sentDeltaX,
-        sentDeltaY
-      }
-    });
+        pointer: {
+          clientX: Number.isFinite(event?.clientX) ? event.clientX : 0,
+          clientY: Number.isFinite(event?.clientY) ? event.clientY : 0,
+          movementX: Number.isFinite(event?.movementX) ? event.movementX : 0,
+          movementY: Number.isFinite(event?.movementY) ? event.movementY : 0,
+          sentDeltaX,
+          sentDeltaY
+        }
+      });
+    } catch {
+      // A diagnostic failure must never interrupt normal pointer handling.
+    }
   }
 
   function handlePointerDown(event) {
