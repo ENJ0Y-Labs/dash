@@ -42,7 +42,7 @@ CI cannot verify the menu's actual visual feel or pointer use on a user's physic
 
 **Implemented and integrated.** PR #12 was squash-merged into `main` as commit `a8443665e51cd224c455f347d20ddf53f029fbaf`.
 
-Windows CI run [49163034164](https://github.com/ENJ0Y-Labs/dash/actions/runs/49163034164) passed:
+A follow-up test-only PR #13 added an explicit assertion that ordinary dragging still works without opening the menu. Final Windows CI run [49163367123](https://github.com/ENJ0Y-Labs/dash/actions/runs/49163367123) passed:
 - Focused character interaction tests: 17 passed.
 - Focused context menu tests: 18 passed.
 - Focused desktop-action security tests: 3 passed.
