@@ -167,6 +167,11 @@ function handleWindowDragEnd(event, ...args) {
   windowDragController?.end();
 }
 
+function handleExitApp(event, ...args) {
+  if (args.length !== 0 || !isTrustedDashSender(event, mainWindow)) return;
+  app.quit();
+}
+
 function handleDragDiagnostic(event, request) {
   if (
     !DRAG_DIAGNOSTICS_ENABLED ||
@@ -217,6 +222,7 @@ function handleDragDiagnostic(event, request) {
 ipcMain.on("dash:begin-window-drag", handleWindowDragStart);
 ipcMain.on("dash:move-window-drag", handleWindowDragMove);
 ipcMain.on("dash:end-window-drag", handleWindowDragEnd);
+ipcMain.on("dash:exit-app", handleExitApp);
 if (DRAG_DIAGNOSTICS_ENABLED) {
   ipcMain.on("dash:drag-diagnostic", handleDragDiagnostic);
 }
