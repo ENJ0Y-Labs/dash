@@ -103,8 +103,10 @@ function createCharacterInteractions({
     if (destroyed) return;
     const state = controller.getCurrentState();
     if (state === "sleep") controller.playOnce("yawn");
-    else if (state === "idle") controller.requestState("walk");
-    else if (state === "walk") controller.requestState("idle");
+    else if (state === "idle") {
+      controller.requestState("walk");
+      handlePointerEnter();
+    } else if (state === "walk") controller.requestState("idle");
   }
 
   function recordDiagnostic(state, name, event, moveRequestSent = false) {

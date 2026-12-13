@@ -137,7 +137,7 @@ function createAnimationController({
     }
 
     const nextDefinition = definitions[definition.nextState];
-    if (!nextDefinition || nextDefinition.type !== "persistent") return false;
+    if (!nextDefinition || !["persistent", "one-shot"].includes(nextDefinition.type)) return false;
 
     cancelTimer();
     const previousState = currentState;

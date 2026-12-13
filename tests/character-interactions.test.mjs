@@ -223,6 +223,98 @@ test("Dash still starts in the existing looping sleep state", () => {
   state.controller.destroy();
 });
 
+
+test("waking chains yawn then stretch then idle without starting roaming", () => {
+  const state = setup();
+  state.characterElement.dispatch("click");
+  assert.equal(state.controller.getCurrentState(), "yawn");
+  finishOneShot(state.scheduler, animationDefinitions.yawn.frames.length);
+  assert.equal(state.controller.getCurrentState(), "wakeStretch");
+  finishOneShot(state.scheduler, animationDefinitions.wakeStretch.frames.length);
+  assert.equal(state.controller.getCurrentState(), "idle");
+  assert.equal(state.scheduler.jobs.size, 1);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("clicking idle starts walking from the existing state without a spawn reset", () => {
+  const state = setup();
+  state.controller.requestState("idle");
+  state.characterElement.dispatch("click");
+  assert.equal(state.controller.getCurrentState(), "walk");
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("sleeping is entered only after the sleep stretch finishes", () => {
+  const state = setup();
+  state.controller.requestState("idle");
+  press(state.keyboardTarget, "z");
+  assert.equal(state.controller.getCurrentState(), "sleepStretch");
+  finishOneShot(state.scheduler, animationDefinitions.sleepStretch.frames.length);
+  assert.equal(state.controller.getCurrentState(), "sleep");
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("dragging while walking pauses the animation and resumes once at release", () => {
+  const state = setup();
+  state.controller.requestState("walk");
+  assert.equal(state.scheduler.jobs.size, 1);
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown"));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 20 }));
+  assert.equal(state.controller.getCurrentState(), "walk");
+  assert.equal(state.scheduler.jobs.size, 0);
+  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 20 }));
+  assert.equal(state.scheduler.jobs.size, 1);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("dragging while idle or sleeping preserves the animation state", () => {
+  for (const initialState of ["idle", "sleep"]) {
+    const state = setup();
+    state.controller.requestState(initialState);
+    state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown"));
+    state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 20 }));
+    state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 20 }));
+    assert.equal(state.controller.getCurrentState(), initialState);
+    state.interactions.destroy();
+    state.controller.destroy();
+  }
+});
+
+test("pointer entry pauses walking and pointer exit resumes it", () => {
+  const calls = [];
+  const roamingController = {
+    pause: (reason) => calls.push(["pause", reason]),
+    resume: (reason) => calls.push(["resume", reason])
+  };
+  const state = setup({ roamingController });
+  state.controller.requestState("walk");
+  state.characterElement.dispatch("pointerenter");
+  assert.equal(state.scheduler.jobs.size, 0);
+  state.characterElement.dispatch("pointerleave");
+  assert.equal(state.scheduler.jobs.size, 1);
+  assert.deepEqual(calls, [["pause", "hover"], ["resume", "hover"]]);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("pointer exit cannot resume walking while dragging remains an active pause reason", () => {
+  const state = setup();
+  state.controller.requestState("walk");
+  state.characterElement.dispatch("pointerenter");
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown"));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 20 }));
+  state.characterElement.dispatch("pointerleave");
+  assert.equal(state.scheduler.jobs.size, 0);
+  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 20 }));
+  assert.equal(state.scheduler.jobs.size, 1);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
 test("interaction listeners are removed when the page is destroyed", () => {
   const state = setup();
   assert.equal(state.characterElement.listenerCount("click"), 1);
