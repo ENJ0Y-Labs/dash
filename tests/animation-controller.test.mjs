@@ -78,7 +78,7 @@ const expectedFrames = {
   walk: Array.from({ length: 8 }, (_, i) => `./assets/dash/walking/walk_${String(i + 1).padStart(2, "0")}.png`)
 };
 
-test("production definitions reference the five ordered animation sequences", () => {
+test("production definitions map seven interaction states to the five ordered asset sequences", () => {
   assert.equal(SLEEPING_IMAGE, "./assets/dash/sleeping.png");
   for (const [state, paths] of Object.entries(expectedFrames)) {
     assert.deepEqual(animationDefinitions[state].frames, paths);
@@ -87,6 +87,12 @@ test("production definitions reference the five ordered animation sequences", ()
   assert.equal(animationDefinitions.sleep.frames.length, 4);
   assert.equal(animationDefinitions.yawn.frames.length, 6);
   assert.equal(animationDefinitions.stretch.frames.length, 7);
+  assert.deepEqual(animationDefinitions.wakeStretch.frames, expectedFrames.stretch);
+  assert.deepEqual(animationDefinitions.sleepStretch.frames, expectedFrames.stretch);
+  assert.equal(animationDefinitions.yawn.nextState, "wakeStretch");
+  assert.equal(animationDefinitions.wakeStretch.nextState, "idle");
+  assert.equal(animationDefinitions.sleepStretch.nextState, "sleep");
+  assert.equal(animationDefinitions.stretch.nextState, "idle");
   assert.equal(animationDefinitions.walk.frames.length, 8);
   assert.equal(animationDefinitions.walk.frameDurationMs, 120);
   assert.equal(Object.values(expectedFrames).flat().length, 31);
@@ -171,24 +177,27 @@ test("walking loops through all eight frames in filename order", () => {
   controller.destroy();
 });
 
-test("yawn plays exactly six frames once and returns to walking", () => {
+test("yawn plays six frames then chains into stretch and idle", () => {
   const { controller, scheduler, frames } = makeController();
   assert.equal(controller.playOnce("yawn"), true);
   for (let i = 0; i < 6; i += 1) scheduler.runNext();
-  assert.equal(controller.getCurrentState(), "walk");
+  assert.equal(controller.getCurrentState(), "wakeStretch");
   assert.deepEqual(frames.slice(1, 7).map((item) => item.frame), expectedFrames.yawn);
-  assert.equal(frames.at(-1).frame, expectedFrames.walk[0]);
+  assert.equal(frames.at(-1).frame, expectedFrames.stretch[0]);
+  for (let i = 0; i < 7; i += 1) scheduler.runNext();
+  assert.equal(controller.getCurrentState(), "idle");
+  assert.equal(frames.at(-1).frame, expectedFrames.idle[0]);
   assert.equal(scheduler.activeCount, 1);
   controller.destroy();
 });
 
-test("stretch plays exactly seven frames once and returns to walking", () => {
+test("stretch plays exactly seven frames once and returns to idle", () => {
   const { controller, scheduler, frames } = makeController();
   assert.equal(controller.playOnce("stretch"), true);
   for (let i = 0; i < 7; i += 1) scheduler.runNext();
-  assert.equal(controller.getCurrentState(), "walk");
+  assert.equal(controller.getCurrentState(), "idle");
   assert.deepEqual(frames.slice(1, 8).map((item) => item.frame), expectedFrames.stretch);
-  assert.equal(frames.at(-1).frame, expectedFrames.walk[0]);
+  assert.equal(frames.at(-1).frame, expectedFrames.idle[0]);
   controller.destroy();
 });
 
@@ -218,11 +227,13 @@ test("state changes are reported once for transitions and one-shot completion", 
   controller.requestState("walk");
   controller.playOnce("yawn");
   for (let i = 0; i < 6; i += 1) scheduler.runNext();
+  for (let i = 0; i < 7; i += 1) scheduler.runNext();
   assert.deepEqual(states, [
     { state: "sleep", previous: null },
     { state: "walk", previous: "sleep" },
     { state: "yawn", previous: "walk" },
-    { state: "walk", previous: "yawn" }
+    { state: "wakeStretch", previous: "yawn" },
+    { state: "idle", previous: "wakeStretch" }
   ]);
   controller.destroy();
 });
