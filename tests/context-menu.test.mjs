@@ -167,6 +167,17 @@ test("right-click opens the custom menu and suppresses Chromium's default menu",
   state.contextMenu.destroy();
 });
 
+test("right-clicking inside the custom menu is also suppressed without reopening it", () => {
+  const state = setup();
+  openByRightClick(state);
+  const event = state.documentRef.dispatch("contextmenu", {
+    target: state.wake, clientX: 15, clientY: 15, button: 2
+  });
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(state.contextMenu.isOpen(), true);
+  state.contextMenu.destroy();
+});
+
 test("menu positioning clamps its rectangle inside the window viewport", () => {
   const state = setup();
   openByRightClick(state, 230, 250);
@@ -182,6 +193,14 @@ test("clicking outside the menu dismisses it", () => {
   state.documentRef.dispatch("click", { target: outside });
   assert.equal(state.menu.hidden, true);
   assert.equal(state.trigger.getAttribute("aria-expanded"), "false");
+  state.contextMenu.destroy();
+});
+
+test("outside dismissal restores focus from the hidden menu to Dash", () => {
+  const state = setup();
+  openByRightClick(state);
+  state.documentRef.dispatch("click", { target: new FakeTarget() });
+  assert.equal(state.documentRef.activeElement, state.trigger);
   state.contextMenu.destroy();
 });
 
@@ -228,6 +247,18 @@ test("ContextMenu key opens the menu and focuses its first available item", () =
   assert.equal(state.contextMenu.isOpen(), true);
   assert.equal(state.documentRef.activeElement, state.wake);
   state.contextMenu.destroy();
+});
+
+test("Enter and Space open the menu when Dash has keyboard focus", () => {
+  for (const key of ["Enter", " "]) {
+    const state = setup();
+    state.trigger.focus();
+    const event = state.documentRef.dispatch("keydown", { target: state.trigger, key });
+    assert.equal(event.defaultPrevented, true);
+    assert.equal(state.contextMenu.isOpen(), true);
+    assert.equal(state.documentRef.activeElement, state.wake);
+    state.contextMenu.destroy();
+  }
 });
 
 test("keyboard navigation skips unavailable actions and supports Home and End", () => {
