@@ -123,6 +123,20 @@ test("hidden state suspends movement updates and re-enters after its bounded del
   harness.controller.destroy();
 });
 
+test("overlapping animation and drag pauses require both reasons to resume", () => {
+  const harness = createHarness();
+  harness.controller.start(1);
+  assert.equal(harness.controller.pause("drag"), true);
+  assert.equal(harness.controller.pause("animation"), true);
+  assert.equal(harness.controller.resume("drag"), true);
+  assert.equal(harness.controller.getState().paused, true);
+  assert.equal(harness.scheduler.activeCount, 0);
+  assert.equal(harness.controller.resume("animation"), true);
+  assert.equal(harness.controller.getState().paused, false);
+  assert.equal(harness.scheduler.activeCount, 1);
+  harness.controller.destroy();
+});
+
 test("pause and resume preserve position and do not run competing loops", () => {
   const harness = createHarness();
   harness.controller.start(1);
@@ -163,14 +177,20 @@ test("reversing direction changes travel without moving to another display", () 
   harness.controller.destroy();
 });
 
-test("resume refuses to roam when manual dragging leaves the primary display", () => {
+test("roaming remains suspended off the primary display and resumes after returning", () => {
   const harness = createHarness();
   harness.controller.start(1);
   harness.controller.pause();
   harness.bounds = { ...harness.bounds, x: 1200 };
-  assert.equal(harness.controller.resume(), false);
-  assert.equal(harness.controller.getState().active, false);
+  assert.equal(harness.controller.resume(), true);
+  assert.equal(harness.controller.getState().active, true);
+  assert.equal(harness.controller.getState().paused, true);
   assert.equal(harness.scheduler.activeCount, 0);
+  harness.bounds = { ...harness.bounds, x: 200 };
+  assert.equal(harness.controller.resume("display"), true);
+  assert.equal(harness.controller.getState().paused, false);
+  assert.equal(harness.scheduler.activeCount, 1);
+  harness.controller.destroy();
 });
 
 test("invalid directions and invalid configuration are rejected", () => {

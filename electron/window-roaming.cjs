@@ -46,7 +46,7 @@ function createWindowRoamingController({
   }
 
   let active = false;
-  let paused = false;
+  const pauseReasons = new Set();
   let hidden = false;
   let destroyed = false;
   let direction = 1;
@@ -119,16 +119,16 @@ function createWindowRoamingController({
   }
 
   function scheduleFrame() {
-    if (!active || paused || hidden || destroyed || frameTimer !== null) return;
+    if (!active || pauseReasons.size > 0 || hidden || destroyed || frameTimer !== null) return;
     frameTimer = scheduler.setTimeout(tick, config.updateIntervalMs);
   }
 
   function scheduleHiddenReturn() {
-    if (!active || paused || !hidden || destroyed || hiddenTimer !== null) return;
+    if (!active || pauseReasons.size > 0 || !hidden || destroyed || hiddenTimer !== null) return;
     hiddenStartedAt = now();
     hiddenTimer = scheduler.setTimeout(() => {
       hiddenTimer = null;
-      if (!active || paused || !hidden || destroyed) return;
+      if (!active || pauseReasons.size > 0 || !hidden || destroyed) return;
 
       const area = readDisplay();
       const bounds = readBounds();
@@ -150,7 +150,7 @@ function createWindowRoamingController({
 
   function tick() {
     frameTimer = null;
-    if (!active || paused || hidden || destroyed) return;
+    if (!active || pauseReasons.size > 0 || hidden || destroyed) return;
 
     const currentTime = now();
     const elapsedSeconds = Math.max(0, (currentTime - lastTickAt) / 1000);
@@ -182,7 +182,7 @@ function createWindowRoamingController({
     const bounds = readBounds();
     direction = nextDirection;
     active = true;
-    paused = false;
+    pauseReasons.clear();
     hiddenRemainingMs = config.hiddenDurationMs;
     setHidden(false);
 
@@ -197,32 +197,38 @@ function createWindowRoamingController({
   function setDirection(nextDirection) {
     if (destroyed || !isValidRoamingDirection(nextDirection)) return false;
     direction = nextDirection;
-    if (active && !paused && !hidden) lastTickAt = now();
+    if (active && pauseReasons.size === 0 && !hidden) lastTickAt = now();
     return true;
   }
 
-  function pause() {
-    if (!active || paused || destroyed) return false;
-    paused = true;
-    clearFrameTimer();
-    if (hidden && hiddenTimer !== null) {
-      hiddenRemainingMs = Math.max(0, hiddenRemainingMs - (now() - hiddenStartedAt));
-      clearHiddenTimer();
+  function pause(reason = "manual") {
+    if (destroyed || !active ||
+        !["manual", "drag", "animation", "display"].includes(reason) ||
+        pauseReasons.has(reason)) return false;
+
+    const wasPaused = pauseReasons.size > 0;
+    pauseReasons.add(reason);
+    if (!wasPaused) {
+      clearFrameTimer();
+      if (hidden && hiddenTimer !== null) {
+        hiddenRemainingMs = Math.max(0, hiddenRemainingMs - (now() - hiddenStartedAt));
+        clearHiddenTimer();
+      }
+      lastTickAt = null;
     }
-    lastTickAt = null;
     return true;
   }
 
-  function resume() {
-    if (!active || !paused || destroyed) return false;
+  function resume(reason = "manual") {
+    if (destroyed || !active || !pauseReasons.has(reason)) return false;
+    pauseReasons.delete(reason);
+
     const area = readDisplay();
     const bounds = readBounds();
-    if (!isWindowOnPrimaryDisplay(bounds, area)) {
-      stop();
-      return false;
-    }
+    if (hidden || isWindowOnPrimaryDisplay(bounds, area)) pauseReasons.delete("display");
+    else pauseReasons.add("display");
+    if (pauseReasons.size > 0) return true;
 
-    paused = false;
     if (hidden) scheduleHiddenReturn();
     else {
       lastTickAt = now();
@@ -232,9 +238,9 @@ function createWindowRoamingController({
   }
 
   function stop() {
-    if (!active && !paused && !hidden) return false;
+    if (!active && pauseReasons.size === 0 && !hidden) return false;
     active = false;
-    paused = false;
+    pauseReasons.clear();
     clearFrameTimer();
     clearHiddenTimer();
     lastTickAt = null;
@@ -256,7 +262,7 @@ function createWindowRoamingController({
     resume,
     stop,
     destroy,
-    getState: () => Object.freeze({ active, paused, hidden, direction })
+    getState: () => Object.freeze({ active, paused: pauseReasons.size > 0, hidden, direction })
   });
 }
 
