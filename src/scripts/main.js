@@ -2,6 +2,7 @@ import { animationDefinitions } from "./animation/animation-definitions.mjs";
 import { createAnimationController } from "./animation/animation-controller.mjs";
 import { createCharacterRenderer } from "./animation/character-renderer.mjs";
 import { createCharacterInteractions } from "./animation/character-interactions.mjs";
+import { createCharacterRoamingController } from "./roaming/roaming-controller.mjs";
 import { createContextMenu } from "./interaction/context-menu.mjs";
 
 const characterImage = document.querySelector(".pet-image");
@@ -11,6 +12,8 @@ let renderer;
 let controller;
 let interactions;
 let contextMenu;
+let roaming;
+let removeRoamingVisibilityListener;
 
 try {
   if (!characterImage || !contextMenuElement) {
@@ -18,6 +21,10 @@ try {
   }
 
   renderer = createCharacterRenderer(characterImage);
+  roaming = createCharacterRoamingController({
+    characterElement: characterImage,
+    desktopBridge: window.dash
+  });
   const allFrames = Object.values(animationDefinitions).flatMap(({ frames }) => frames);
   // Warm every approved local frame before it is needed. The current image
   // remains visible while a requested frame is decoded, avoiding blank swaps.
@@ -26,6 +33,16 @@ try {
   controller = createAnimationController({
     definitions: animationDefinitions,
     initialState: "sleep",
+    onStateChange: (state) => {
+      if (state === "walk") {
+        if (roaming.isStarted()) roaming.resume();
+        else roaming.start();
+      } else if (state === "sleep") {
+        roaming.stop();
+      } else {
+        roaming.pause();
+      }
+    },
     onFrame: (framePath, state) => {
       renderer.showFrame(framePath);
       documentRoot.dataset.dashAnimationState = state;
@@ -37,7 +54,8 @@ try {
     documentRef: document,
     controller,
     desktopBridge: window.dash,
-    diagnosticsBridge: window.dashDiagnostics ?? null
+    diagnosticsBridge: window.dashDiagnostics ?? null,
+    roamingController: roaming
   });
   contextMenu = createContextMenu({
     documentRef: document,
@@ -48,17 +66,26 @@ try {
     desktopBridge: window.dash
   });
 
+  removeRoamingVisibilityListener = window.dash.onRoamingVisibilityChanged((hidden) => {
+    if (hidden) controller.pause();
+    else controller.resume();
+  });
+
   // Observable startup state for the Windows smoke test; no renderer API is
   // exposed to the page or to untrusted content.
   documentRoot.dataset.dashAnimationStatus = "initialized";
 
   window.addEventListener("pagehide", () => {
+    removeRoamingVisibilityListener?.();
+    roaming.stop();
     contextMenu.destroy();
     interactions.destroy();
     controller.destroy();
     renderer.destroy();
   }, { once: true });
 } catch (error) {
+  removeRoamingVisibilityListener?.();
+  roaming?.stop();
   contextMenu?.destroy();
   interactions?.destroy();
   controller?.destroy();

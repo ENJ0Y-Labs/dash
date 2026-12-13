@@ -22,6 +22,7 @@ body {
 }
 
 .pet-image {
+  --dash-facing-scale: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -31,6 +32,7 @@ body {
   -webkit-user-drag: none;
   pointer-events: auto;
   touch-action: none;
+  transform: scaleX(var(--dash-facing-scale));
   cursor: grab;
 }
 
@@ -45,10 +47,10 @@ body {
 }
 
 @keyframes dash-pet-response {
-  0% { transform: translateY(0) scale(1); }
-  35% { transform: translateY(-3px) scale(1.015); }
-  68% { transform: translateY(1px) scale(0.995); }
-  100% { transform: translateY(0) scale(1); }
+  0% { transform: translateY(0) scaleX(var(--dash-facing-scale)) scale(1); }
+  35% { transform: translateY(-3px) scaleX(var(--dash-facing-scale)) scale(1.015); }
+  68% { transform: translateY(1px) scaleX(var(--dash-facing-scale)) scale(0.995); }
+  100% { transform: translateY(0) scaleX(var(--dash-facing-scale)) scale(1); }
 }
 
 /* Phase 3.3: compact dark menu that matches Dash's transparent desktop surface. */
