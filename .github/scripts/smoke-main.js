@@ -141,6 +141,7 @@ async function run() {
 
   const visible = await waitFor(() => win.isVisible(), 20000);
   check("window-visible", "Window becomes visible after first paint", visible);
+  const initialWindowBounds = win.getBounds();
 
   // The renderer is image-only, so body.innerText is intentionally empty.
   // Verify the actual character asset instead of looking for placeholder text.
@@ -205,7 +206,7 @@ async function run() {
   );
 
   // ---- Custom context menu: pointer, keyboard, actions and dismissal ----
-  const contextMenuSmoke = JSON.parse(await win.webContents.executeJavaScript(`JSON.stringify((() => {
+  const contextMenuSmoke = JSON.parse(await win.webContents.executeJavaScript(`(async () => {
     const image = document.querySelector(".pet-image");
     const menu = document.querySelector("#dash-context-menu");
     const wake = menu?.querySelector('[data-action="wake"]');
@@ -249,13 +250,32 @@ async function run() {
     wake.dispatchEvent(new KeyboardEvent("keydown", {
       key: "Enter", bubbles: true, cancelable: true
     }));
-    const wakeAction = document.documentElement.dataset.dashAnimationState === "idle" && menu.hidden;
+    const waitForState = async (predicate, timeoutMs) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        if (predicate()) return true;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      return false;
+    };
+    const wakeAction = await waitForState(
+      () => document.documentElement.dataset.dashAnimationState === "idle" && menu.hidden,
+      10000
+    );
+    image.click();
+    const idleClickStartsWalking = await waitForState(
+      () => document.documentElement.dataset.dashAnimationState === "walk",
+      5000
+    );
 
     image.dispatchEvent(new MouseEvent("contextmenu", {
       bubbles: true, cancelable: true, button: 2, clientX: 12, clientY: 12
     }));
     sleep.click();
-    const sleepAction = document.documentElement.dataset.dashAnimationState === "sleep" && menu.hidden;
+    const sleepAction = await waitForState(
+      () => document.documentElement.dataset.dashAnimationState === "sleep" && menu.hidden,
+      5000
+    );
 
     image.dispatchEvent(new MouseEvent("contextmenu", {
       bubbles: true, cancelable: true, button: 2, clientX: 12, clientY: 12
@@ -266,9 +286,9 @@ async function run() {
     return {
       missing: false, rightClickResult, positioned, escapeClosed,
       keyboardOpened, navigationSkippedDisabled, navigationReturned,
-      wakeAction, sleepAction, outsideDismissed
+      wakeAction, idleClickStartsWalking, sleepAction, outsideDismissed
     };
-  })())`));
+  })().then(JSON.stringify)`));
   check(
     "context-menu-right-click",
     "Right-click opens the custom menu and prevents Chromium's default menu",
@@ -296,7 +316,7 @@ async function run() {
   check(
     "context-menu-state-actions",
     "Keyboard activation wakes Dash and the menu can return it to sleep",
-    contextMenuSmoke.wakeAction && contextMenuSmoke.sleepAction,
+    contextMenuSmoke.wakeAction && contextMenuSmoke.idleClickStartsWalking && contextMenuSmoke.sleepAction,
     JSON.stringify(contextMenuSmoke)
   );
   check(
@@ -331,7 +351,7 @@ async function run() {
   await protocolChecks(record, repoRoot);
 
   // ---- Dimensions and position ----
-  const bounds = win.getBounds();
+  const bounds = initialWindowBounds;
   check(
     "dimensions",
     `Window is ${EXPECTED.width}x${EXPECTED.height}`,
@@ -384,12 +404,14 @@ async function run() {
   );
 
   // ---- Window flags ----
+  const currentBounds = win.getBounds();
   const content = win.getContentBounds();
   check(
     "frameless",
     "Window is frameless (outer bounds equal content bounds)",
-    content.width === bounds.width && content.height === bounds.height && content.x === bounds.x && content.y === bounds.y,
-    `outer=${JSON.stringify(bounds)} content=${JSON.stringify(content)}`
+    content.width === currentBounds.width && content.height === currentBounds.height &&
+      content.x === currentBounds.x && content.y === currentBounds.y,
+    `outer=${JSON.stringify(currentBounds)} content=${JSON.stringify(content)}`
   );
   check("always-on-top", "alwaysOnTop is enabled", win.isAlwaysOnTop());
   check("not-resizable", "Window is not resizable", win.isResizable() === false);
@@ -419,6 +441,13 @@ async function run() {
       dashMoveWindowDrag: typeof window.dash?.moveWindowDrag,
       dashEndWindowDrag: typeof window.dash?.endWindowDrag,
       dashExitApp: typeof window.dash?.exitApp,
+      dashStartRoaming: typeof window.dash?.startRoaming,
+      dashSetRoamingDirection: typeof window.dash?.setRoamingDirection,
+      dashStopRoaming: typeof window.dash?.stopRoaming,
+      dashPauseRoaming: typeof window.dash?.pauseRoaming,
+      dashResumeRoaming: typeof window.dash?.resumeRoaming,
+      dashOnRoamingVisibilityChanged: typeof window.dash?.onRoamingVisibilityChanged,
+      dashInvalidDirectionRejected: window.dash?.startRoaming(0) === false,
       dashDiagnostics: typeof window.dashDiagnostics,
       dashDiagnosticsFrozen: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.isFrozen(window.dashDiagnostics) : null,
       dashDiagnosticsKeys: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.keys(window.dashDiagnostics).length : null,
@@ -436,14 +465,21 @@ async function run() {
   check("preload-executed", "Existing preload ran (window.dash bridge exists)", exposure.dash === "object");
   check(
     "bridge-scoped-frozen",
-    "window.dash is frozen and exposes only four scoped desktop capabilities",
+    "window.dash is frozen and exposes ten scoped desktop capabilities",
     exposure.dash === "object" &&
       exposure.dashFrozen === true &&
-      exposure.dashKeys === 4 &&
+      exposure.dashKeys === 10 &&
       exposure.dashBeginWindowDrag === "function" &&
       exposure.dashMoveWindowDrag === "function" &&
       exposure.dashEndWindowDrag === "function" &&
-      exposure.dashExitApp === "function",
+      exposure.dashExitApp === "function" &&
+      exposure.dashStartRoaming === "function" &&
+      exposure.dashSetRoamingDirection === "function" &&
+      exposure.dashStopRoaming === "function" &&
+      exposure.dashPauseRoaming === "function" &&
+      exposure.dashResumeRoaming === "function" &&
+      exposure.dashOnRoamingVisibilityChanged === "function" &&
+      exposure.dashInvalidDirectionRejected === true,
     JSON.stringify(exposure)
   );
 
@@ -455,6 +491,69 @@ async function run() {
       exposure.dashDiagnosticsKeys === 1 &&
       exposure.dashDiagnosticsRecord === "function",
     JSON.stringify(exposure)
+  );
+
+  // ---- Desktop roaming IPC and movement ----
+  const roamingStarted = await win.webContents.executeJavaScript("window.dash.startRoaming(1)");
+  await sleep(150);
+  const roamingStartBounds = win.getBounds();
+  await sleep(500);
+  const roamingRightBounds = win.getBounds();
+  check(
+    "roaming-moves-right",
+    "Trusted renderer starts main-process horizontal roaming",
+    roamingStarted === true && roamingRightBounds.x > roamingStartBounds.x,
+    JSON.stringify({ started: roamingStarted, before: roamingStartBounds, after: roamingRightBounds })
+  );
+
+  const invalidPauseReasonRejected = await win.webContents.executeJavaScript("window.dash.pauseRoaming('drag') === false");
+  check("roaming-rejects-unapproved-pause-reason", "Renderer cannot request main-owned drag pause reason", invalidPauseReasonRejected);
+
+  const hoverPauseAccepted = await win.webContents.executeJavaScript("window.dash.pauseRoaming('hover')");
+  await sleep(100);
+  const hoverPausedBounds = win.getBounds();
+  await sleep(150);
+  const hoverStillPausedBounds = win.getBounds();
+  const hoverResumeAccepted = await win.webContents.executeJavaScript("window.dash.resumeRoaming('hover')");
+  check(
+    "roaming-hover-pause",
+    "Scoped hover reason pauses and resumes native movement",
+    hoverPauseAccepted === true && hoverResumeAccepted === true &&
+      hoverStillPausedBounds.x === hoverPausedBounds.x,
+    JSON.stringify({ hoverPauseAccepted, hoverResumeAccepted, before: hoverPausedBounds, after: hoverStillPausedBounds })
+  );
+
+  const roamingPaused = await win.webContents.executeJavaScript("window.dash.pauseRoaming()");
+  await sleep(100);
+  const roamingPausedBounds = win.getBounds();
+  await sleep(250);
+  const roamingStillPausedBounds = win.getBounds();
+  check(
+    "roaming-pauses",
+    "Roaming pauses without repeated native window movement",
+    roamingPaused === true && roamingStillPausedBounds.x === roamingPausedBounds.x,
+    JSON.stringify({ paused: roamingPaused, before: roamingPausedBounds, after: roamingStillPausedBounds })
+  );
+
+  await win.webContents.executeJavaScript(
+    "window.dash.setRoamingDirection(-1); window.dash.resumeRoaming(); true"
+  );
+  await sleep(500);
+  const roamingLeftBounds = win.getBounds();
+  check(
+    "roaming-reverses",
+    "Roaming direction can be reversed through the scoped bridge",
+    roamingLeftBounds.x < roamingStillPausedBounds.x,
+    JSON.stringify({ paused: roamingStillPausedBounds, reversed: roamingLeftBounds })
+  );
+  await win.webContents.executeJavaScript("window.dash.stopRoaming()");
+  await sleep(100);
+  const roamingStoppedBounds = win.getBounds();
+  await sleep(200);
+  check(
+    "roaming-stops",
+    "Roaming stop capability cancels further native movement",
+    win.getBounds().x === roamingStoppedBounds.x
   );
 
   const diagnosticRect = { x: 0, y: 0, width: 240, height: 260, top: 0, right: 240, bottom: 260, left: 0 };

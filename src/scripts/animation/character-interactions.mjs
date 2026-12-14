@@ -33,7 +33,8 @@ function createCharacterInteractions({
   documentRef,
   controller,
   desktopBridge = null,
-  diagnosticsBridge = null
+  diagnosticsBridge = null,
+  roamingController = null
 }) {
   if (!characterElement || typeof characterElement.addEventListener !== "function" ||
       typeof characterElement.removeEventListener !== "function") {
@@ -61,6 +62,29 @@ function createCharacterInteractions({
   let destroyed = false;
   let pointerState = null;
   let suppressNextClick = false;
+  const animationPauseReasons = new Set();
+
+  function pauseWalkingAnimation(reason) {
+    if (controller.getCurrentState() !== "walk" || animationPauseReasons.has(reason)) return;
+    animationPauseReasons.add(reason);
+    if (animationPauseReasons.size === 1) controller.pause();
+  }
+
+  function resumeWalkingAnimation(reason) {
+    if (!animationPauseReasons.delete(reason)) return;
+    if (animationPauseReasons.size === 0 && controller.getCurrentState() === "walk") controller.resume();
+  }
+
+  function handlePointerEnter() {
+    if (controller.getCurrentState() !== "walk" || pointerState?.state === "dragging") return;
+    pauseWalkingAnimation("hover");
+    roamingController?.pause("hover");
+  }
+
+  function handlePointerLeave() {
+    resumeWalkingAnimation("hover");
+    roamingController?.resume("hover");
+  }
 
   function handleCharacterClick(event) {
     // Shift-click is reserved for petting, including a stroke too short to qualify.
@@ -76,8 +100,12 @@ function createCharacterInteractions({
       event?.stopPropagation?.();
       return;
     }
-    if (destroyed || controller.getCurrentState() !== "sleep") return;
-    controller.playOnce("yawn");
+    if (destroyed) return;
+    const state = controller.getCurrentState();
+    if (state === "sleep") controller.playOnce("yawn");
+    else if (state === "idle") {
+      controller.requestState("walk");
+    } else if (state === "walk") controller.requestState("idle");
   }
 
   function recordDiagnostic(state, name, event, moveRequestSent = false) {
@@ -244,6 +272,7 @@ function createCharacterInteractions({
       if (distance < DRAG_THRESHOLD) return;
 
       state.state = "dragging";
+      pauseWalkingAnimation("drag");
       characterElement.classList?.add("is-dragging");
       desktopBridge?.beginWindowDrag();
       recordDiagnostic(state, "drag-start", event);
@@ -266,6 +295,7 @@ function createCharacterInteractions({
     if (state.state === "dragging") {
       suppressNextClick = true;
       desktopBridge?.endWindowDrag();
+      resumeWalkingAnimation("drag");
     } else if (isPettingGesture) {
       suppressNextClick = event.type === "pointerup";
     }
@@ -295,7 +325,10 @@ function createCharacterInteractions({
         controller.playOnce("stretch");
         break;
       case "z":
-        if (controller.getCurrentState() !== "sleep") controller.requestState("sleep");
+        if (controller.getCurrentState() !== "sleep") controller.playOnce("sleepStretch");
+        break;
+      case "r":
+        if (controller.getCurrentState() === "walk") roamingController?.reverse();
         break;
       default:
         break;
@@ -303,6 +336,8 @@ function createCharacterInteractions({
   }
 
   characterElement.addEventListener("click", handleCharacterClick);
+  characterElement.addEventListener("pointerenter", handlePointerEnter);
+  characterElement.addEventListener("pointerleave", handlePointerLeave);
   characterElement.addEventListener("pointerdown", handlePointerDown);
   characterElement.addEventListener("pointermove", handlePointerMove);
   characterElement.addEventListener("pointerup", finishPointer);
@@ -329,6 +364,9 @@ function createCharacterInteractions({
       suppressNextClick = false;
       characterElement.classList?.remove("is-dragging");
       characterElement.classList?.remove("is-petted");
+      animationPauseReasons.clear();
+      characterElement.removeEventListener("pointerenter", handlePointerEnter);
+      characterElement.removeEventListener("pointerleave", handlePointerLeave);
       characterElement.removeEventListener("click", handleCharacterClick);
       characterElement.removeEventListener("pointerdown", handlePointerDown);
       characterElement.removeEventListener("pointermove", handlePointerMove);

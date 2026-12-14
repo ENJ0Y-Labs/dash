@@ -129,11 +129,16 @@ function setup({ state = "sleep", width = 240, height = 260 } = {}) {
     getCurrentState: () => currentState,
     requestState(next) {
       stateCalls.push(next);
-      if (!["sleep", "idle"].includes(next)) return false;
+      if (!["sleep", "idle", "walk"].includes(next)) return false;
       currentState = next;
       return true;
     },
-    playOnce() {}
+    playOnce(next) {
+      stateCalls.push(next);
+      if (!["yawn", "sleepStretch"].includes(next)) return false;
+      currentState = next;
+      return true;
+    }
   };
   const desktopBridge = {
     exitApp() { exitCalls.push("exit"); return true; }
@@ -280,8 +285,8 @@ test("Enter activates the focused Wake Dash action", () => {
   openByRightClick(state);
   const event = state.documentRef.dispatch("keydown", { key: "Enter" });
   assert.equal(event.defaultPrevented, true);
-  assert.equal(state.state, "idle");
-  assert.deepEqual(state.stateCalls, ["idle"]);
+  assert.equal(state.state, "yawn");
+  assert.deepEqual(state.stateCalls, ["yawn"]);
   assert.equal(state.menu.hidden, true);
   state.contextMenu.destroy();
 });
@@ -291,18 +296,18 @@ test("Space activates the focused menu item", () => {
   openByRightClick(state);
   const event = state.documentRef.dispatch("keydown", { key: " " });
   assert.equal(event.defaultPrevented, true);
-  assert.equal(state.state, "idle");
-  assert.deepEqual(state.stateCalls, ["idle"]);
+  assert.equal(state.state, "yawn");
+  assert.deepEqual(state.stateCalls, ["yawn"]);
   state.contextMenu.destroy();
 });
 
-test("Let Dash Sleep action returns the existing idle state to sleep", () => {
-  const state = setup({ state: "idle" });
+test("Let Dash Sleep action returns the existing walking state to sleep", () => {
+  const state = setup({ state: "walk" });
   openByRightClick(state);
   assert.equal(state.sleep.disabled, false);
   state.sleep.click();
-  assert.equal(state.state, "sleep");
-  assert.deepEqual(state.stateCalls, ["sleep"]);
+  assert.equal(state.state, "sleepStretch");
+  assert.deepEqual(state.stateCalls, ["sleepStretch"]);
   assert.equal(state.menu.hidden, true);
   state.contextMenu.destroy();
 });
