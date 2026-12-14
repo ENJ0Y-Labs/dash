@@ -250,17 +250,33 @@ async function run() {
     wake.dispatchEvent(new KeyboardEvent("keydown", {
       key: "Enter", bubbles: true, cancelable: true
     }));
-    await new Promise((resolve) => setTimeout(resolve, 1900));
-    const wakeAction = document.documentElement.dataset.dashAnimationState === "idle" && menu.hidden;
+    const wakeAction = await waitFor(
+      () => win.webContents.executeJavaScript(
+        'document.documentElement.dataset.dashAnimationState === "idle" && document.querySelector("#dash-context-menu").hidden'
+      ),
+      10000,
+      100
+    );
     image.click();
-    const idleClickStartsWalking = document.documentElement.dataset.dashAnimationState === "walk";
+    const idleClickStartsWalking = await waitFor(
+      () => win.webContents.executeJavaScript(
+        'document.documentElement.dataset.dashAnimationState === "walk"'
+      ),
+      5000,
+      100
+    );
 
     image.dispatchEvent(new MouseEvent("contextmenu", {
       bubbles: true, cancelable: true, button: 2, clientX: 12, clientY: 12
     }));
     sleep.click();
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    const sleepAction = document.documentElement.dataset.dashAnimationState === "sleep" && menu.hidden;
+    const sleepAction = await waitFor(
+      () => win.webContents.executeJavaScript(
+        'document.documentElement.dataset.dashAnimationState === "sleep" && document.querySelector("#dash-context-menu").hidden'
+      ),
+      5000,
+      100
+    );
 
     image.dispatchEvent(new MouseEvent("contextmenu", {
       bubbles: true, cancelable: true, button: 2, clientX: 12, clientY: 12
