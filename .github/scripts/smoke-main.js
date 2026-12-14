@@ -250,32 +250,31 @@ async function run() {
     wake.dispatchEvent(new KeyboardEvent("keydown", {
       key: "Enter", bubbles: true, cancelable: true
     }));
-    const wakeAction = await waitFor(
-      () => win.webContents.executeJavaScript(
-        'document.documentElement.dataset.dashAnimationState === "idle" && document.querySelector("#dash-context-menu").hidden'
-      ),
-      10000,
-      100
+    const waitForState = async (predicate, timeoutMs) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        if (predicate()) return true;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      return false;
+    };
+    const wakeAction = await waitForState(
+      () => document.documentElement.dataset.dashAnimationState === "idle" && menu.hidden,
+      10000
     );
     image.click();
-    const idleClickStartsWalking = await waitFor(
-      () => win.webContents.executeJavaScript(
-        'document.documentElement.dataset.dashAnimationState === "walk"'
-      ),
-      5000,
-      100
+    const idleClickStartsWalking = await waitForState(
+      () => document.documentElement.dataset.dashAnimationState === "walk",
+      5000
     );
 
     image.dispatchEvent(new MouseEvent("contextmenu", {
       bubbles: true, cancelable: true, button: 2, clientX: 12, clientY: 12
     }));
     sleep.click();
-    const sleepAction = await waitFor(
-      () => win.webContents.executeJavaScript(
-        'document.documentElement.dataset.dashAnimationState === "sleep" && document.querySelector("#dash-context-menu").hidden'
-      ),
-      5000,
-      100
+    const sleepAction = await waitForState(
+      () => document.documentElement.dataset.dashAnimationState === "sleep" && menu.hidden,
+      5000
     );
 
     image.dispatchEvent(new MouseEvent("contextmenu", {
