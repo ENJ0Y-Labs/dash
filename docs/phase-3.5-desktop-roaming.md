@@ -8,17 +8,17 @@ This phase adds autonomous horizontal movement on the primary display only. It d
 
 The repository contains eight individual right-facing PNG frames:
 
-- \`src/assets/dash/walking/walk_01.png\` through \`walk_08.png\`
+- `src/assets/dash/walking/walk_01.png` through `walk_08.png`
 - Each file is 352 × 352 pixels, 8-bit RGBA.
 - Frames are played in numeric filename order at 120 ms per frame.
 - The source files are used directly; no replacement artwork or external animation dependency is introduced.
 - The renderer mirrors the character with a CSS custom property when travelling left.
 
-The existing \`idle\`, \`sleep\`, \`yawn\`, and \`stretch\` definitions remain available. The context-menu Wake action enters the new persistent \`walk\` state. Yawn and stretch return to walking. The \`R\` key reverses travel while Dash is walking.
+The initial state is sleeping. Clicking Dash while asleep plays Yawn → Wake Stretch → Idle. It does not automatically start walking. Clicking while idle starts walking from the current native window position; clicking while walking returns Dash to idle. Going to sleep plays Stretch → Sleep, including the context-menu action and the Z shortcut. Manual stretch returns to idle. The R key reverses travel while Dash is walking.
 
 ## Native movement
 
-Electron's main process owns the native window movement. A dedicated controller uses elapsed time and one timeout at a time:
+Electron's main process owns native window movement. A dedicated controller uses elapsed time and one timeout at a time:
 
 | Setting | Initial value |
 | --- | ---: |
@@ -32,22 +32,35 @@ When the whole window crosses the travel-direction edge, the controller moves it
 
 ## Interaction and lifecycle
 
-- Sleep stops autonomous roaming.
-- Wake starts walking from the appropriate side of the primary display.
-- Yawn and stretch pause movement and resume it when walking returns.
-- Native dragging pauses roaming in the main process. On release, roaming resumes only if the window remains on the primary display.
+- Sleeping Dash remains stationary until clicked or explicitly woken.
+- Waking plays Yawn → Wake Stretch → Idle.
+- Clicking while idle starts walking at the current native position; it does not reset horizontal position.
+- Clicking while walking returns Dash to idle.
+- Sleep plays Stretch → Sleep.
+- Walking animation and native movement pause during animation transitions, pointer hover, and native dragging.
+- Hover and drag pause reasons are independent. Releasing one does not resume movement while another remains active.
+- Drag release resumes from the exact dropped native position and preserves direction.
+- Reversing direction changes travel without relocating the window.
 - Existing petting remains renderer-only.
-- The context menu, click-to-yawn, and existing keyboard actions remain in place.
 - Renderer and main-process timers are cleaned up during teardown.
 
 ## IPC security
 
 The preload exposes only fixed roaming actions: start, set direction, stop, pause, resume, and a boolean visibility-change subscription. It does not expose Electron APIs, arbitrary IPC, or renderer-controlled coordinates.
 
-The main process validates the exact trusted top-level \`app://dash/index.html\` sender, exact argument counts, and direction values (\`1\` or \`-1\`). Window coordinates are calculated and range-checked inside the main process. Existing drag IPC validation is unchanged. Electron context isolation, disabled Node integration, sandboxing, the custom origin, and CSP are preserved.
+The main process validates the exact trusted top-level `app://dash/index.html` sender, exact argument counts, and direction values (`1` or `-1`). Renderer pause reasons are restricted to `animation` and `hover`; native drag pause remains main-process-owned. Window coordinates are calculated and range-checked inside the main process. Electron context isolation, disabled Node integration, sandboxing, the custom origin, and CSP are preserved.
 
-## Verification status
+## Verification
 
-Automated unit tests cover elapsed-time movement, both wrap directions, full-window edge crossing, bounded hidden state, pause/resume, vertical work-area clamping, direction validation, trusted IPC senders, and renderer facing. The Windows smoke harness additionally checks the scoped bridge, rightward movement, pause, reversal, and stop.
+Automated coverage includes elapsed-time movement, both wrap directions, full-window edge crossing, bounded hidden state, pause/resume, independent pause reasons, exact drag-release position, vertical work-area clamping, direction validation, trusted IPC senders, and renderer facing. The Windows smoke harness verifies startup state, wake/sleep actions, walking activation, scoped bridge capabilities, rightward movement, hover pause/resume, pause, reversal, and stop.
 
-**Approval is pending.** The focused tests, full test suite, dependency audit, whitespace check, and Windows CI smoke run must pass on the implementation branch. CI does not replace physical Windows verification of taskbar clearance, transparency, visual re-entry, and interaction feel.
+The user has physically verified on the target Windows desktop:
+- Window transparency.
+- Taskbar exclusion.
+- Always-on-top behaviour while switching applications.
+- DPI scaling and positioning.
+- Left-to-right roaming and screen-edge wrapping.
+- Idle, walking, stretching, and sleeping animations.
+- Wake and sleep sequences.
+
+The latest recorded Windows CI run passed all 103 unit tests and all 66 executed smoke checks, with four environment-dependent checks intentionally skipped in CI. Dependency audit reported zero vulnerabilities and the whitespace check passed. The four skipped CI checks were covered by the user's physical verification above.
