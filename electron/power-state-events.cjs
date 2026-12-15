@@ -8,6 +8,7 @@ function createPowerStatePublisher({ powerMonitor, getWebContents, monotonicNow 
 
   let destroyed = false;
   let suspended = false;
+  let ignoreNextSuspend = false;
   let activeElapsedNs = 0n;
   let lastReturnedActiveNs = 0n;
   let notificationSequence = 0;
@@ -32,6 +33,13 @@ function createPowerStatePublisher({ powerMonitor, getWebContents, monotonicNow 
   }
   function handleSuspend() {
     if (destroyed || suspended) return;
+    if (ignoreNextSuspend) {
+      // A delayed suspend callback from before the most recent resume is
+      // indistinguishable from a new suspend. Ignore it conservatively: the
+      // next resume will rebase from the last timestamp already returned.
+      ignoreNextSuspend = false;
+      return;
+    }
     let now;
     try {
       now = readMonotonicNow();
@@ -54,14 +62,14 @@ function createPowerStatePublisher({ powerMonitor, getWebContents, monotonicNow 
       return;
     }
 
-    // Resume may arrive without a processed suspend event. In that case, only
-    // time already returned to the renderer is known to be awake time. Discard
-    // the unobserved interval and retain a non-decreasing active timestamp.
-    if (!suspended && lastReturnedActiveNs > activeElapsedNs) {
-      activeElapsedNs = lastReturnedActiveNs;
-    }
+    // A suspend callback can itself be delayed until after Windows resumes.
+    // Its clock reading would then include sleep. Keep only time already
+    // returned to the renderer, which is the last verifiable awake-time
+    // boundary, regardless of whether a suspend callback was observed.
+    activeElapsedNs = lastReturnedActiveNs;
     activeSinceNs = now;
     suspended = false;
+    ignoreNextSuspend = true;
     publish("resume");
   }
   const handlers = new Map([["suspend", handleSuspend], ["resume", handleResume]]);
