@@ -5,6 +5,7 @@ import { createCharacterInteractions } from "./animation/character-interactions.
 import { createCharacterRoamingController } from "./roaming/roaming-controller.mjs";
 import { createContextMenu } from "./interaction/context-menu.mjs";
 import { createPersonalityCoordinator } from "./personality/personality-coordinator.mjs";
+import { createPersonalityView } from "./personality/personality-view.mjs";
 import { getPersonalityActivityForAnimationState } from "./animation/personality-activity.mjs";
 import { createPersonalityScheduler } from "./personality/personality-scheduler.mjs";
 import { createPowerStateEventHandler } from "./personality/power-state-event-handler.mjs";
@@ -19,6 +20,7 @@ let contextMenu;
 let roaming;
 let removeRoamingVisibilityListener;
 let personalityCoordinator;
+let personalityView;
 let personalityScheduler;
 let removePowerStateListener;
 let powerStateEventHandler;
@@ -28,6 +30,8 @@ function handlePowerStateChanged(powerEvent) {
 }
 
 function destroyPersonalityCoordinator() {
+  personalityView?.destroy();
+  personalityView = null;
   personalityScheduler?.destroy();
   personalityScheduler = null;
   removePowerStateListener?.();
@@ -43,6 +47,7 @@ try {
   }
 
   personalityCoordinator = createPersonalityCoordinator({ initialTimestamp: window.dash.getActiveTimestamp(), initialActivity: "sleeping" });
+  personalityView = createPersonalityView({ coordinator: personalityCoordinator });
   personalityScheduler = createPersonalityScheduler({
     coordinator: personalityCoordinator,
     getTimestamp: () => window.dash.getActiveTimestamp(),
