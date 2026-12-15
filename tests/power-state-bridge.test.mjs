@@ -142,7 +142,8 @@ test("clock failures during suspend and resume do not mutate accumulated time an
 
   nowNs += 1_000_000_000n;
   assert.equal(publisher.getActiveTimestamp(), 2_000);
-  powerMonitor.emit("suspend");
+  powerMonitor.emit("suspend"); // stale suspend after resume is ignored
+  powerMonitor.emit("suspend"); // next suspend enters the suspended state
   fail = true;
   assert.doesNotThrow(() => powerMonitor.emit("resume"));
   fail = false;
