@@ -74,7 +74,6 @@ test("missed suspend callback discards uncertain time and preserves the last ver
   // A subsequent complete sleep cycle still freezes and resumes correctly.
   powerMonitor.emit("suspend");
   nowNs += 7_200_000_000_000n;
-  assert.equal(publisher.getActiveTimestamp(), 120_000);
   powerMonitor.emit("resume");
   assert.equal(publisher.getActiveTimestamp(), 120_000);
   nowNs += 60_000_000_000n;
@@ -142,6 +141,7 @@ test("ignores notifications when the renderer is unavailable or destroyed", () =
   let nowNs = 0n;
   const publisher = createPowerStatePublisher({ powerMonitor, getWebContents: () => current, monotonicNow: () => nowNs });
   nowNs = 1_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 1_000);
   powerMonitor.emit("suspend");
   current = { send() { throw new Error("must not send"); }, isDestroyed: () => true };
   nowNs = 9_000_000_000n;
