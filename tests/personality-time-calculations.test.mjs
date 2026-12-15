@@ -32,6 +32,12 @@ test("happiness does not decrease before hunger reaches the threshold", () => {
   assert.equal(next.happiness, 70);
 });
 
+test("happiness decreases only during the final two minutes when hunger crosses 80 from 79 over four minutes", () => {
+  const next = advancePersonalityTime(state({ hunger: 79, happiness: 70 }), 4 * MINUTE, false);
+  assert.equal(next.hunger, 81);
+  assert.equal(next.happiness, 68);
+});
+
 test("happiness decreases only for the portion of time after the exact threshold crossing", () => {
   const next = advancePersonalityTime(state({ hunger: 79.5 }), 2 * MINUTE, false);
   assert.equal(next.hunger, 80.5);
