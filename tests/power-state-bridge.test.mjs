@@ -32,7 +32,7 @@ test("main-process active clock accumulates awake time and freezes during OS sus
   assert.equal(powerMonitor.listenerCount("resume"), 0);
 });
 
-test("duplicate and unexpected power notifications do not corrupt the active clock", () => {
+test("unexpected and duplicate resume notifications preserve a monotonic active clock", () => {
   const powerMonitor = new EventEmitter();
   const sent = [];
   let nowNs = 0n;
@@ -47,9 +47,66 @@ test("duplicate and unexpected power notifications do not corrupt the active clo
   nowNs = 103_000_000_000n;
   assert.equal(publisher.getActiveTimestamp(), 5_000);
   assert.deepEqual(sent, [
-    ["dash:power-state", { state: "suspend", sequence: 1 }],
-    ["dash:power-state", { state: "resume", sequence: 2 }]
+    ["dash:power-state", { state: "resume", sequence: 1 }],
+    ["dash:power-state", { state: "suspend", sequence: 2 }],
+    ["dash:power-state", { state: "resume", sequence: 3 }],
+    ["dash:power-state", { state: "resume", sequence: 4 }]
   ]);
+  publisher.destroy();
+});
+
+test("missed suspend callback discards uncertain time and preserves the last verified timestamp", () => {
+  const powerMonitor = new EventEmitter();
+  let nowNs = 0n;
+  const publisher = createPowerStatePublisher({ powerMonitor, getWebContents: () => null, monotonicNow: () => nowNs });
+
+  nowNs = 60_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 60_000);
+
+  // Two hours elapse, but the main process never receives the suspend event.
+  nowNs += 7_200_000_000_000n;
+  powerMonitor.emit("resume");
+  assert.equal(publisher.getActiveTimestamp(), 60_000);
+
+  // Awake accounting resumes from the new baseline.
+  nowNs += 60_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 120_000);
+
+  // A subsequent complete sleep cycle still freezes and resumes correctly.
+  powerMonitor.emit("suspend");
+  nowNs += 7_200_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 120_000);
+  powerMonitor.emit("resume");
+  assert.equal(publisher.getActiveTimestamp(), 120_000);
+  nowNs += 60_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 180_000);
+  publisher.destroy();
+});
+
+test("clock failures during suspend and resume do not mutate accumulated time and can recover", () => {
+  const powerMonitor = new EventEmitter();
+  let nowNs = 0n;
+  let fail = false;
+  const publisher = createPowerStatePublisher({
+    powerMonitor,
+    getWebContents: () => null,
+    monotonicNow: () => {
+      if (fail) throw new Error("clock unavailable");
+      return nowNs;
+    }
+  });
+
+  nowNs = 1_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 1_000);
+  fail = true;
+  assert.doesNotThrow(() => powerMonitor.emit("resume"));
+  assert.doesNotThrow(() => powerMonitor.emit("suspend"));
+  fail = false;
+  nowNs = 7_201_000_000_000n;
+  powerMonitor.emit("resume");
+  assert.equal(publisher.getActiveTimestamp(), 1_000);
+  nowNs += 1_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 2_000);
   publisher.destroy();
 });
 
