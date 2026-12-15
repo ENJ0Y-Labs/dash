@@ -4,6 +4,10 @@ import { createCharacterRenderer } from "./animation/character-renderer.mjs";
 import { createCharacterInteractions } from "./animation/character-interactions.mjs";
 import { createCharacterRoamingController } from "./roaming/roaming-controller.mjs";
 import { createContextMenu } from "./interaction/context-menu.mjs";
+import { createPersonalityCoordinator } from "./personality/personality-coordinator.mjs";
+import { getPersonalityActivityForAnimationState } from "./animation/personality-activity.mjs";
+import { createPersonalityScheduler } from "./personality/personality-scheduler.mjs";
+import { createPowerStateEventHandler } from "./personality/power-state-event-handler.mjs";
 
 const characterImage = document.querySelector(".pet-image");
 const contextMenuElement = document.querySelector("#dash-context-menu");
@@ -14,12 +18,37 @@ let interactions;
 let contextMenu;
 let roaming;
 let removeRoamingVisibilityListener;
+let personalityCoordinator;
+let personalityScheduler;
+let removePowerStateListener;
+let powerStateEventHandler;
+
+function handlePowerStateChanged(powerEvent) {
+  powerStateEventHandler?.(powerEvent);
+}
+
+function destroyPersonalityCoordinator() {
+  personalityScheduler?.destroy();
+  personalityScheduler = null;
+  removePowerStateListener?.();
+  removePowerStateListener = null;
+  powerStateEventHandler = null;
+  personalityCoordinator?.destroy();
+  personalityCoordinator = null;
+}
 
 try {
   if (!characterImage || !contextMenuElement) {
     throw new Error("Dash character or context menu element was not found");
   }
 
+  personalityCoordinator = createPersonalityCoordinator({ initialTimestamp: window.dash.getActiveTimestamp(), initialActivity: "sleeping" });
+  personalityScheduler = createPersonalityScheduler({
+    coordinator: personalityCoordinator,
+    getTimestamp: () => window.dash.getActiveTimestamp(),
+    onError: (error) => console.error("Dash personality scheduler stopped:", error)
+  });
+  powerStateEventHandler = createPowerStateEventHandler(personalityScheduler);
   renderer = createCharacterRenderer(characterImage);
   roaming = createCharacterRoamingController({
     characterElement: characterImage,
@@ -34,6 +63,11 @@ try {
     definitions: animationDefinitions,
     initialState: "sleep",
     onStateChange: (state) => {
+      const activity = getPersonalityActivityForAnimationState(state);
+      if (activity !== null && activity !== personalityCoordinator.getActivity()) {
+        personalityCoordinator.setActivity(activity, window.dash.getActiveTimestamp());
+      }
+
       if (state === "walk") {
         if (roaming.isStarted()) roaming.resume();
         else roaming.start();
@@ -56,7 +90,9 @@ try {
     controller,
     desktopBridge: window.dash,
     diagnosticsBridge: window.dashDiagnostics ?? null,
-    roamingController: roaming
+    roamingController: roaming,
+    onSuccessfulPetting: (event) => personalityCoordinator.applyAction(event),
+    getTimestamp: () => window.dash.getActiveTimestamp()
   });
   contextMenu = createContextMenu({
     documentRef: document,
@@ -64,8 +100,14 @@ try {
     triggerElement: characterImage,
     menuElement: contextMenuElement,
     controller,
-    desktopBridge: window.dash
+    desktopBridge: window.dash,
+    onFeed: (event) => personalityCoordinator.applyAction(event),
+    getTimestamp: () => window.dash.getActiveTimestamp()
   });
+
+  if (typeof window.dash.onPowerStateChanged !== "function") throw new Error("The desktop bridge must provide onPowerStateChanged");
+  removePowerStateListener = window.dash.onPowerStateChanged(handlePowerStateChanged);
+  personalityScheduler.start();
 
   removeRoamingVisibilityListener = window.dash.onRoamingVisibilityChanged((hidden) => {
     if (hidden) controller.pause();
@@ -78,6 +120,7 @@ try {
 
   window.addEventListener("pagehide", () => {
     removeRoamingVisibilityListener?.();
+    destroyPersonalityCoordinator();
     roaming.stop();
     contextMenu.destroy();
     interactions.destroy();
@@ -86,6 +129,7 @@ try {
   }, { once: true });
 } catch (error) {
   removeRoamingVisibilityListener?.();
+  destroyPersonalityCoordinator();
   roaming?.stop();
   contextMenu?.destroy();
   interactions?.destroy();
