@@ -128,8 +128,8 @@ test("scheduler ticks advance the coordinator and update the real personality vi
   });
   assertViewMatchesCoordinator(runtime.documentRef, runtime.coordinator);
 
-  runtime.scheduler.destroy();
   runtime.view.destroy();
+  runtime.scheduler.destroy();
   runtime.coordinator.destroy();
 });
 
@@ -157,8 +157,8 @@ test("sleeping-to-awake transition accrues elapsed time as sleeping before awake
   });
   assertViewMatchesCoordinator(runtime.documentRef, runtime.coordinator);
 
-  runtime.scheduler.destroy();
   runtime.view.destroy();
+  runtime.scheduler.destroy();
   runtime.coordinator.destroy();
 });
 
@@ -186,8 +186,8 @@ test("awake-to-sleeping transition accrues elapsed time as awake before sleeping
   });
   assertViewMatchesCoordinator(runtime.documentRef, runtime.coordinator);
 
-  runtime.scheduler.destroy();
   runtime.view.destroy();
+  runtime.scheduler.destroy();
   runtime.coordinator.destroy();
 });
 
