@@ -39,8 +39,8 @@ function createPowerStatePublisher({ powerMonitor, getWebContents, monotonicNow 
       // Do not change clock state on a failed read. A later resume can rebase safely.
       return;
     }
-    activeElapsedNs = activeElapsedNs > lastReturnedActiveNs ? activeElapsedNs : lastReturnedActiveNs;
-    activeElapsedNs += now - activeSinceNs;
+    const candidate = activeElapsedNs + now - activeSinceNs;
+    activeElapsedNs = candidate > lastReturnedActiveNs ? candidate : lastReturnedActiveNs;
     suspended = true;
     publish("suspend");
   }
