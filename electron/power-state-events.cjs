@@ -9,6 +9,7 @@ function createPowerStatePublisher({ powerMonitor, getWebContents, monotonicNow 
   let destroyed = false;
   let suspended = false;
   let activeElapsedNs = 0n;
+  let lastReturnedActiveNs = 0n;
   let notificationSequence = 0;
   let lastObservedNs = monotonicNow();
   if (typeof lastObservedNs !== "bigint" || lastObservedNs < 0n) throw new TypeError("The monotonic clock must return a non-negative bigint");
@@ -31,13 +32,35 @@ function createPowerStatePublisher({ powerMonitor, getWebContents, monotonicNow 
   }
   function handleSuspend() {
     if (destroyed || suspended) return;
-    activeElapsedNs += readMonotonicNow() - activeSinceNs;
+    let now;
+    try {
+      now = readMonotonicNow();
+    } catch {
+      // Do not change clock state on a failed read. A later resume can rebase safely.
+      return;
+    }
+    activeElapsedNs = activeElapsedNs > lastReturnedActiveNs ? activeElapsedNs : lastReturnedActiveNs;
+    activeElapsedNs += now - activeSinceNs;
     suspended = true;
     publish("suspend");
   }
   function handleResume() {
-    if (destroyed || !suspended) return;
-    activeSinceNs = readMonotonicNow();
+    if (destroyed) return;
+    let now;
+    try {
+      now = readMonotonicNow();
+    } catch {
+      // Preserve all existing clock state. A subsequent valid resume can recover.
+      return;
+    }
+
+    // Resume may arrive without a processed suspend event. In that case, only
+    // time already returned to the renderer is known to be awake time. Discard
+    // the unobserved interval and retain a non-decreasing active timestamp.
+    if (!suspended && lastReturnedActiveNs > activeElapsedNs) {
+      activeElapsedNs = lastReturnedActiveNs;
+    }
+    activeSinceNs = now;
     suspended = false;
     publish("resume");
   }
@@ -45,16 +68,20 @@ function createPowerStatePublisher({ powerMonitor, getWebContents, monotonicNow 
   for (const [state, handler] of handlers) powerMonitor.on(state, handler);
 
   function getActiveTimestamp() {
-    if (destroyed || suspended) return Number(activeElapsedNs) / Number(NANOSECONDS_PER_MILLISECOND);
+    if (destroyed || suspended) {
+      lastReturnedActiveNs = activeElapsedNs > lastReturnedActiveNs ? activeElapsedNs : lastReturnedActiveNs;
+      return Number(lastReturnedActiveNs) / Number(NANOSECONDS_PER_MILLISECOND);
+    }
     const now = readMonotonicNow();
-    return Number(activeElapsedNs + now - activeSinceNs) / Number(NANOSECONDS_PER_MILLISECOND);
+    const candidate = activeElapsedNs + now - activeSinceNs;
+    if (candidate > lastReturnedActiveNs) lastReturnedActiveNs = candidate;
+    return Number(lastReturnedActiveNs) / Number(NANOSECONDS_PER_MILLISECOND);
   }
   return Object.freeze({
     getActiveTimestamp,
     isSuspended: () => suspended,
     destroy() {
       if (destroyed) return;
-      if (!suspended) activeElapsedNs += readMonotonicNow() - activeSinceNs;
       destroyed = true;
       for (const [state, handler] of handlers) powerMonitor.removeListener(state, handler);
       handlers.clear();
