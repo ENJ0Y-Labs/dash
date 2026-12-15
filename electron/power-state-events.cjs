@@ -1,34 +1,86 @@
 const POWER_STATE_CHANNEL = "dash:power-state";
-const POWER_STATES = Object.freeze(["suspend", "resume"]);
+const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
 
-function createPowerStatePublisher({ powerMonitor, getWebContents } = {}) {
-  if (!powerMonitor || typeof powerMonitor.on !== "function" || typeof powerMonitor.removeListener !== "function") {
-    throw new TypeError("A power monitor event source is required");
-  }
+function createPowerStatePublisher({ powerMonitor, getWebContents, monotonicNow = () => process.hrtime.bigint() } = {}) {
+  if (!powerMonitor || typeof powerMonitor.on !== "function" || typeof powerMonitor.removeListener !== "function") throw new TypeError("A power monitor event source is required");
   if (typeof getWebContents !== "function") throw new TypeError("A webContents provider is required");
+  if (typeof monotonicNow !== "function") throw new TypeError("A monotonic clock is required");
+
   let destroyed = false;
-  const handlers = new Map();
-  for (const state of POWER_STATES) {
-    const handler = () => {
-      if (destroyed) return;
-      try {
-        const contents = getWebContents();
-        if (!contents || typeof contents.send !== "function" || contents.isDestroyed?.() === true) return;
-        contents.send(POWER_STATE_CHANNEL, state);
-      } catch {
-        // Power notifications are best-effort during renderer shutdown.
-      }
-    };
-    handlers.set(state, handler);
-    powerMonitor.on(state, handler);
+  let suspended = false;
+  let activeElapsedNs = 0n;
+  let notificationSequence = 0;
+  let lastObservedNs = monotonicNow();
+  if (typeof lastObservedNs !== "bigint" || lastObservedNs < 0n) throw new TypeError("The monotonic clock must return a non-negative bigint");
+  let activeSinceNs = lastObservedNs;
+
+  function readMonotonicNow() {
+    const value = monotonicNow();
+    if (typeof value !== "bigint" || value < lastObservedNs) throw new RangeError("The monotonic clock returned an invalid or backwards value");
+    lastObservedNs = value;
+    return value;
+  }
+  function publish(state) {
+    try {
+      const contents = getWebContents();
+      if (!contents || typeof contents.send !== "function" || contents.isDestroyed?.() === true) return;
+      contents.send(POWER_STATE_CHANNEL, Object.freeze({ state, sequence: ++notificationSequence }));
+    } catch {
+      // Power notifications are best-effort; the active clock is authoritative.
+    }
+  }
+  function handleSuspend() {
+    if (destroyed || suspended) return;
+    activeElapsedNs += readMonotonicNow() - activeSinceNs;
+    suspended = true;
+    publish("suspend");
+  }
+  function handleResume() {
+    if (destroyed || !suspended) return;
+    activeSinceNs = readMonotonicNow();
+    suspended = false;
+    publish("resume");
+  }
+  const handlers = new Map([["suspend", handleSuspend], ["resume", handleResume]]);
+  for (const [state, handler] of handlers) powerMonitor.on(state, handler);
+
+  function getActiveTimestamp() {
+    if (destroyed || suspended) return Number(activeElapsedNs) / Number(NANOSECONDS_PER_MILLISECOND);
+    const now = readMonotonicNow();
+    return Number(activeElapsedNs + now - activeSinceNs) / Number(NANOSECONDS_PER_MILLISECOND);
   }
   return Object.freeze({
+    getActiveTimestamp,
+    isSuspended: () => suspended,
     destroy() {
       if (destroyed) return;
+      if (!suspended) activeElapsedNs += readMonotonicNow() - activeSinceNs;
       destroyed = true;
       for (const [state, handler] of handlers) powerMonitor.removeListener(state, handler);
       handlers.clear();
     }
   });
 }
-module.exports = { createPowerStatePublisher };
+
+function createActiveTimestampRequestHandler({ getTimestamp, isTrustedSender } = {}) {
+  if (typeof getTimestamp !== "function" || typeof isTrustedSender !== "function") throw new TypeError("Timestamp and trusted-sender validators are required");
+  return (event, ...args) => {
+    if (args.length !== 0) {
+      event.returnValue = null;
+      return;
+    }
+    try {
+      if (!isTrustedSender(event)) {
+        event.returnValue = null;
+        return;
+      }
+      const timestamp = getTimestamp();
+      event.returnValue = typeof timestamp === "number" && Number.isFinite(timestamp) && timestamp >= 0
+        ? timestamp
+        : null;
+    } catch {
+      event.returnValue = null;
+    }
+  };
+}
+module.exports = { createPowerStatePublisher, createActiveTimestampRequestHandler };

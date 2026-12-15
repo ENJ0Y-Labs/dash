@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPersonalityCoordinator } from "../src/scripts/personality/personality-coordinator.mjs";
 import { createPersonalityScheduler } from "../src/scripts/personality/personality-scheduler.mjs";
+import { EventEmitter } from "node:events";
+import { createPowerStatePublisher } from "../electron/power-state-events.cjs";
+import { createPowerStateEventHandler } from "../src/scripts/personality/power-state-event-handler.mjs";
 
 function fakeTimers() {
   let nextId = 1;
@@ -83,4 +86,70 @@ test("a failed tick stops the scheduler and reports the error without leaking it
 test("rejects invalid scheduler configuration", () => {
   assert.throws(() => createPersonalityScheduler({}), TypeError);
   assert.throws(() => createPersonalityScheduler({ coordinator: { advanceTo() {}, rebaseTimestamp() {} }, getTimestamp: () => 0, intervalMs: 0 }), RangeError);
+});
+
+test("delayed suspend delivery cannot make a resumed renderer count OS suspended time", () => {
+  const timers = fakeTimers();
+  const powerMonitor = new EventEmitter();
+  const pendingRendererNotifications = [];
+  let mainMonotonicNs = 0n;
+  const powerPublisher = createPowerStatePublisher({
+    powerMonitor,
+    getWebContents: () => ({ send: (_channel, state) => pendingRendererNotifications.push(state) }),
+    monotonicNow: () => mainMonotonicNs
+  });
+  const coordinator = createPersonalityCoordinator({ initialTimestamp: powerPublisher.getActiveTimestamp(), initialActivity: "awake" });
+  const scheduler = createPersonalityScheduler({
+    coordinator, getTimestamp: () => powerPublisher.getActiveTimestamp(), schedule: timers.schedule, cancel: timers.cancel
+  });
+  const deliver = createPowerStateEventHandler(scheduler);
+
+  scheduler.start();
+  mainMonotonicNs = 60_000_000_000n;
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 79, hunger: 20.5, happiness: 70 });
+
+  mainMonotonicNs = 90_000_000_000n;
+  powerMonitor.emit("suspend");
+  assert.deepEqual(pendingRendererNotifications, [{ state: "suspend", sequence: 1 }]);
+  mainMonotonicNs = 7_290_000_000_000n;
+  powerMonitor.emit("resume");
+  assert.deepEqual(pendingRendererNotifications, [
+    { state: "suspend", sequence: 1 }, { state: "resume", sequence: 2 }
+  ]);
+
+  // Timer fires after OS resume but before either queued renderer notification.
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 78.5, hunger: 20.75, happiness: 70 });
+  for (const notification of pendingRendererNotifications) deliver(notification);
+  assert.equal(scheduler.isRunning(), true);
+  assert.equal(scheduler.isSuspended(), false);
+
+  mainMonotonicNs = 7_350_000_000_000n;
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 77.5, hunger: 21.25, happiness: 70 });
+
+  scheduler.destroy();
+  coordinator.destroy();
+  powerPublisher.destroy();
+});
+
+test("duplicate and out-of-order renderer notifications remain idempotent", () => {
+  const timers = fakeTimers();
+  const coordinator = createPersonalityCoordinator({ initialTimestamp: 0, initialActivity: "awake" });
+  let timestamp = 60_000;
+  const scheduler = createPersonalityScheduler({ coordinator, getTimestamp: () => timestamp, schedule: timers.schedule, cancel: timers.cancel });
+  scheduler.start();
+  assert.equal(scheduler.resume(), false);
+  assert.equal(scheduler.suspend(), true);
+  assert.equal(scheduler.suspend(), false);
+  assert.equal(scheduler.resume(), true);
+  assert.equal(scheduler.resume(), false);
+  assert.equal(scheduler.suspend(), true);
+  assert.equal(scheduler.resume(), true);
+  timestamp = 120_000;
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 78, hunger: 21, happiness: 70 });
+  scheduler.destroy();
+  coordinator.destroy();
 });

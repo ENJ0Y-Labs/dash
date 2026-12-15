@@ -448,6 +448,8 @@ async function run() {
       dashResumeRoaming: typeof window.dash?.resumeRoaming,
       dashOnRoamingVisibilityChanged: typeof window.dash?.onRoamingVisibilityChanged,
       dashOnPowerStateChanged: typeof window.dash?.onPowerStateChanged,
+      dashGetActiveTimestamp: typeof window.dash?.getActiveTimestamp,
+      dashActiveTimestampValid: Number.isFinite(window.dash?.getActiveTimestamp()),
       dashInvalidDirectionRejected: window.dash?.startRoaming(0) === false,
       dashDiagnostics: typeof window.dashDiagnostics,
       dashDiagnosticsFrozen: typeof window.dashDiagnostics === "object" && window.dashDiagnostics !== null ? Object.isFrozen(window.dashDiagnostics) : null,
@@ -466,10 +468,10 @@ async function run() {
   check("preload-executed", "Existing preload ran (window.dash bridge exists)", exposure.dash === "object");
   check(
     "bridge-scoped-frozen",
-    "window.dash is frozen and exposes eleven scoped desktop capabilities",
+    "window.dash is frozen and exposes twelve scoped desktop capabilities",
     exposure.dash === "object" &&
       exposure.dashFrozen === true &&
-      exposure.dashKeys === 11 &&
+      exposure.dashKeys === 12 &&
       exposure.dashBeginWindowDrag === "function" &&
       exposure.dashMoveWindowDrag === "function" &&
       exposure.dashEndWindowDrag === "function" &&
@@ -481,6 +483,8 @@ async function run() {
       exposure.dashResumeRoaming === "function" &&
       exposure.dashOnRoamingVisibilityChanged === "function" &&
       exposure.dashOnPowerStateChanged === "function" &&
+      exposure.dashGetActiveTimestamp === "function" &&
+      exposure.dashActiveTimestampValid === true &&
       exposure.dashInvalidDirectionRejected === true,
     JSON.stringify(exposure)
   );

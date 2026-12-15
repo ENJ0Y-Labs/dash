@@ -8,7 +8,7 @@ const {
 const { isValidDragDiagnostic } = require("./drag-diagnostics.cjs");
 const { isTrustedNoPayloadAction } = require("./desktop-actions.cjs");
 const { createWindowRoamingController } = require("./window-roaming.cjs");
-const { createPowerStatePublisher } = require("./power-state-events.cjs");
+const { createPowerStatePublisher, createActiveTimestampRequestHandler } = require("./power-state-events.cjs");
 const {
   isTrustedRoamingDirectionRequest,
   isTrustedRoamingReasonRequest,
@@ -210,6 +210,20 @@ function handleResumeRoaming(event, reason, ...args) {
   windowRoamingController?.resume(reason);
 }
 
+function isTrustedPowerTimestampRequest(event) {
+  const contents = mainWindow?.webContents;
+  if (!contents || mainWindow.isDestroyed() || contents.isDestroyed() || event?.sender !== contents) return false;
+  const mainFrame = contents.mainFrame;
+  if (!mainFrame) return false;
+  const frame = event.senderFrame;
+  const isMainFrame = frame
+    ? frame.processId === mainFrame.processId &&
+      frame.routingId === mainFrame.routingId &&
+      frame.url === "app://dash/index.html"
+    : event.frameId === mainFrame.routingId;
+  return isMainFrame && contents.getURL() === "app://dash/index.html";
+}
+
 function handleDragDiagnostic(event, request) {
   if (
     !DRAG_DIAGNOSTICS_ENABLED ||
@@ -266,6 +280,10 @@ ipcMain.on("dash:set-roaming-direction", handleSetRoamingDirection);
 ipcMain.on("dash:stop-roaming", handleStopRoaming);
 ipcMain.on("dash:pause-roaming", handlePauseRoaming);
 ipcMain.on("dash:resume-roaming", handleResumeRoaming);
+ipcMain.on("dash:get-active-timestamp", createActiveTimestampRequestHandler({
+  getTimestamp: () => powerStatePublisher?.getActiveTimestamp() ?? null,
+  isTrustedSender: isTrustedPowerTimestampRequest
+}));
 if (DRAG_DIAGNOSTICS_ENABLED) {
   ipcMain.on("dash:drag-diagnostic", handleDragDiagnostic);
 }

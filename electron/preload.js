@@ -49,10 +49,22 @@ function resumeRoaming(reason = "animation") {
   return true;
 }
 
+function getActiveTimestamp() {
+  const timestamp = ipcRenderer.sendSync("dash:get-active-timestamp");
+  if (typeof timestamp !== "number" || !Number.isFinite(timestamp) || timestamp < 0) {
+    throw new Error("The main process did not provide a valid active timestamp");
+  }
+  return timestamp;
+}
+
 function onPowerStateChanged(callback) {
   if (typeof callback !== "function") return () => {};
-  const listener = (_event, state) => {
-    if (state === "suspend" || state === "resume") callback(state);
+  const listener = (_event, powerEvent) => {
+    if (!powerEvent || typeof powerEvent !== "object" || Array.isArray(powerEvent)) return;
+    const keys = Object.keys(powerEvent).sort();
+    if (keys.length !== 2 || keys[0] !== "sequence" || keys[1] !== "state") return;
+    if (!Number.isSafeInteger(powerEvent.sequence) || powerEvent.sequence <= 0) return;
+    if (powerEvent.state === "suspend" || powerEvent.state === "resume") callback(powerEvent);
   };
   ipcRenderer.on("dash:power-state", listener);
   return () => ipcRenderer.removeListener("dash:power-state", listener);
@@ -78,7 +90,8 @@ contextBridge.exposeInMainWorld("dash", Object.freeze({
   pauseRoaming,
   resumeRoaming,
   onRoamingVisibilityChanged,
-  onPowerStateChanged
+  onPowerStateChanged,
+  getActiveTimestamp
 }));
 
 // Exposed only when the main process explicitly enables local development diagnostics.

@@ -7,6 +7,7 @@ import { createContextMenu } from "./interaction/context-menu.mjs";
 import { createPersonalityCoordinator } from "./personality/personality-coordinator.mjs";
 import { getPersonalityActivityForAnimationState } from "./animation/personality-activity.mjs";
 import { createPersonalityScheduler } from "./personality/personality-scheduler.mjs";
+import { createPowerStateEventHandler } from "./personality/power-state-event-handler.mjs";
 
 const characterImage = document.querySelector(".pet-image");
 const contextMenuElement = document.querySelector("#dash-context-menu");
@@ -20,11 +21,10 @@ let removeRoamingVisibilityListener;
 let personalityCoordinator;
 let personalityScheduler;
 let removePowerStateListener;
+let powerStateEventHandler;
 
-function handlePowerStateChanged(powerState) {
-  if (!personalityScheduler) return;
-  if (powerState === "suspend") personalityScheduler.suspend();
-  else if (powerState === "resume") personalityScheduler.resume();
+function handlePowerStateChanged(powerEvent) {
+  powerStateEventHandler?.(powerEvent);
 }
 
 function destroyPersonalityCoordinator() {
@@ -32,6 +32,7 @@ function destroyPersonalityCoordinator() {
   personalityScheduler = null;
   removePowerStateListener?.();
   removePowerStateListener = null;
+  powerStateEventHandler = null;
   personalityCoordinator?.destroy();
   personalityCoordinator = null;
 }
@@ -41,12 +42,13 @@ try {
     throw new Error("Dash character or context menu element was not found");
   }
 
-  personalityCoordinator = createPersonalityCoordinator({ initialTimestamp: performance.now(), initialActivity: "sleeping" });
+  personalityCoordinator = createPersonalityCoordinator({ initialTimestamp: window.dash.getActiveTimestamp(), initialActivity: "sleeping" });
   personalityScheduler = createPersonalityScheduler({
     coordinator: personalityCoordinator,
-    getTimestamp: () => performance.now(),
+    getTimestamp: () => window.dash.getActiveTimestamp(),
     onError: (error) => console.error("Dash personality scheduler stopped:", error)
   });
+  powerStateEventHandler = createPowerStateEventHandler(personalityScheduler);
   renderer = createCharacterRenderer(characterImage);
   roaming = createCharacterRoamingController({
     characterElement: characterImage,
@@ -63,7 +65,7 @@ try {
     onStateChange: (state) => {
       const activity = getPersonalityActivityForAnimationState(state);
       if (activity !== null && activity !== personalityCoordinator.getActivity()) {
-        personalityCoordinator.setActivity(activity, performance.now());
+        personalityCoordinator.setActivity(activity, window.dash.getActiveTimestamp());
       }
 
       if (state === "walk") {
@@ -90,7 +92,7 @@ try {
     diagnosticsBridge: window.dashDiagnostics ?? null,
     roamingController: roaming,
     onSuccessfulPetting: (event) => personalityCoordinator.applyAction(event),
-    getTimestamp: () => performance.now()
+    getTimestamp: () => window.dash.getActiveTimestamp()
   });
   contextMenu = createContextMenu({
     documentRef: document,
@@ -100,7 +102,7 @@ try {
     controller,
     desktopBridge: window.dash,
     onFeed: (event) => personalityCoordinator.applyAction(event),
-    getTimestamp: () => performance.now()
+    getTimestamp: () => window.dash.getActiveTimestamp()
   });
 
   if (typeof window.dash.onPowerStateChanged !== "function") throw new Error("The desktop bridge must provide onPowerStateChanged");
