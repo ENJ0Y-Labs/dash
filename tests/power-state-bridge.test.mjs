@@ -99,6 +99,25 @@ test("delayed main-process suspend callback after resume cannot add sleep time",
   publisher.destroy();
 });
 
+test("late suspend callback processed before its matching resume is discarded on resume", () => {
+  const powerMonitor = new EventEmitter();
+  let nowNs = 0n;
+  const publisher = createPowerStatePublisher({ powerMonitor, getWebContents: () => null, monotonicNow: () => nowNs });
+  nowNs = 60_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 60_000);
+
+  // The OS has already resumed when the main event loop finally processes
+  // the queued suspend callback. Its clock sample therefore spans the sleep.
+  nowNs += 7_200_000_000_000n;
+  powerMonitor.emit("suspend");
+  powerMonitor.emit("resume");
+  assert.equal(publisher.getActiveTimestamp(), 60_000);
+
+  nowNs += 60_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 120_000);
+  publisher.destroy();
+});
+
 test("clock failures during suspend and resume do not mutate accumulated time and can recover", () => {
   const powerMonitor = new EventEmitter();
   let nowNs = 0n;
