@@ -12,6 +12,20 @@
   </head>
   <body>
     <main id="app" aria-label="Dash desktop pet">
+      <section id="personality-status" aria-label="Dash status">
+        <div class="personality-status__row">
+          <label for="dash-energy">Energy <output data-personality-value="energy">--</output></label>
+          <progress id="dash-energy" max="100" value="0" data-personality-meter="energy"></progress>
+        </div>
+        <div class="personality-status__row">
+          <label for="dash-hunger">Hunger <output data-personality-value="hunger">--</output></label>
+          <progress id="dash-hunger" max="100" value="0" data-personality-meter="hunger"></progress>
+        </div>
+        <div class="personality-status__row">
+          <label for="dash-happiness">Happiness <output data-personality-value="happiness">--</output></label>
+          <progress id="dash-happiness" max="100" value="0" data-personality-meter="happiness"></progress>
+        </div>
+      </section>
       <img
         class="pet-image"
         src="./assets/dash/sleeping.png"
