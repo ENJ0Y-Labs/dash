@@ -47,7 +47,7 @@ jobs:
         run: npm ci
 
       - name: Run focused personality coordinator and power bridge tests
-        run: node --test tests/personality-coordinator.test.mjs tests/power-state-bridge.test.mjs
+        run: node --test tests/personality-coordinator.test.mjs tests/personality-coordinator-integration.test.mjs tests/power-state-bridge.test.mjs
 
       - name: Run focused character interaction tests
         run: node --test tests/character-interactions.test.mjs
@@ -65,7 +65,7 @@ jobs:
         run: npm test
 
       - name: Check diff whitespace against approved base
-        run: git diff --check 0a37d7766d93958c35a2a81e22d1d996de6d0a5b ${{ github.sha }}
+        run: git diff --check 9e76e266c752e679080da50ffd9e61a8f037a367 ${{ github.sha }}
 
       - name: Audit dependencies
         run: npm audit
