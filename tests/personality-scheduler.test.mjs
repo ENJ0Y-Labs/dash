@@ -118,16 +118,18 @@ test("delayed suspend delivery cannot make a resumed renderer count OS suspended
     { state: "suspend", sequence: 1 }, { state: "resume", sequence: 2 }
   ]);
 
-  // Timer fires after OS resume but before either queued renderer notification.
+  // The resume rebase is authoritative before the renderer handles either
+  // queued notification. Unverified time since the previous renderer tick is
+  // discarded rather than risking sleep being counted.
   timers.tick();
-  assert.deepEqual(coordinator.getState(), { energy: 78.5, hunger: 20.75, happiness: 70 });
+  assert.deepEqual(coordinator.getState(), { energy: 79, hunger: 20.5, happiness: 70 });
   for (const notification of pendingRendererNotifications) deliver(notification);
   assert.equal(scheduler.isRunning(), true);
   assert.equal(scheduler.isSuspended(), false);
 
   mainMonotonicNs = 7_350_000_000_000n;
   timers.tick();
-  assert.deepEqual(coordinator.getState(), { energy: 77.5, hunger: 21.25, happiness: 70 });
+  assert.deepEqual(coordinator.getState(), { energy: 78, hunger: 21, happiness: 70 });
 
   scheduler.destroy();
   coordinator.destroy();
