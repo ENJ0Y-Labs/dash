@@ -1,0 +1,86 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createPersonalityCoordinator } from "../src/scripts/personality/personality-coordinator.mjs";
+import { createPersonalityScheduler } from "../src/scripts/personality/personality-scheduler.mjs";
+
+function fakeTimers() {
+  let nextId = 1;
+  const jobs = new Map();
+  return {
+    jobs,
+    schedule(callback, delay) { const id = nextId++; jobs.set(id, { callback, delay }); return id; },
+    cancel(id) { jobs.delete(id); },
+    tick() { const job = [...jobs.values()][0]; assert.ok(job); job.callback(); }
+  };
+}
+
+test("starts at most one scheduler and advances using the supplied monotonic clock", () => {
+  const timers = fakeTimers();
+  const coordinator = createPersonalityCoordinator({ initialTimestamp: 0, initialActivity: "awake" });
+  let timestamp = 60_000;
+  const scheduler = createPersonalityScheduler({ coordinator, getTimestamp: () => timestamp, schedule: timers.schedule, cancel: timers.cancel });
+  assert.equal(scheduler.start(), true);
+  assert.equal(scheduler.start(), false);
+  assert.equal(timers.jobs.size, 1);
+  assert.equal([...timers.jobs.values()][0].delay, 60_000);
+  timers.tick();
+  assert.equal(coordinator.getState().energy, 79);
+  scheduler.destroy();
+  coordinator.destroy();
+});
+
+test("suspend stops the timer, advances once, and resume rebases without counting suspended time", () => {
+  const timers = fakeTimers();
+  const coordinator = createPersonalityCoordinator({ initialTimestamp: 0, initialActivity: "awake" });
+  let timestamp = 60_000;
+  const scheduler = createPersonalityScheduler({ coordinator, getTimestamp: () => timestamp, schedule: timers.schedule, cancel: timers.cancel });
+  scheduler.start();
+  timers.tick();
+  timestamp = 120_000;
+  assert.equal(scheduler.suspend(), true);
+  assert.equal(scheduler.suspend(), false);
+  assert.equal(timers.jobs.size, 0);
+  const beforeResume = coordinator.getState();
+  timestamp = 10_000_000;
+  assert.equal(scheduler.resume(), true);
+  assert.equal(scheduler.resume(), false);
+  assert.equal(timers.jobs.size, 1);
+  assert.deepEqual(coordinator.getState(), beforeResume);
+  timestamp = 10_060_000;
+  timers.tick();
+  assert.equal(coordinator.getState().energy, 77);
+  scheduler.destroy();
+  coordinator.destroy();
+});
+
+test("destroy is idempotent, clears the timer, and prevents restart", () => {
+  const timers = fakeTimers();
+  const coordinator = createPersonalityCoordinator({ initialTimestamp: 0 });
+  const scheduler = createPersonalityScheduler({ coordinator, getTimestamp: () => 1_000, schedule: timers.schedule, cancel: timers.cancel });
+  scheduler.start();
+  scheduler.destroy();
+  scheduler.destroy();
+  assert.equal(timers.jobs.size, 0);
+  assert.equal(scheduler.start(), false);
+  assert.equal(scheduler.resume(), false);
+  assert.equal(scheduler.isRunning(), false);
+  coordinator.destroy();
+});
+
+test("a failed tick stops the scheduler and reports the error without leaking its timer", () => {
+  const timers = fakeTimers();
+  const errors = [];
+  const coordinator = { advanceTo() { throw new Error("tick failed"); }, rebaseTimestamp() {} };
+  const scheduler = createPersonalityScheduler({ coordinator, getTimestamp: () => 1_000, schedule: timers.schedule, cancel: timers.cancel, onError: (error) => errors.push(error.message) });
+  scheduler.start();
+  timers.tick();
+  assert.equal(timers.jobs.size, 0);
+  assert.equal(scheduler.isRunning(), false);
+  assert.deepEqual(errors, ["tick failed"]);
+  scheduler.destroy();
+});
+
+test("rejects invalid scheduler configuration", () => {
+  assert.throws(() => createPersonalityScheduler({}), TypeError);
+  assert.throws(() => createPersonalityScheduler({ coordinator: { advanceTo() {}, rebaseTimestamp() {} }, getTimestamp: () => 0, intervalMs: 0 }), RangeError);
+});
