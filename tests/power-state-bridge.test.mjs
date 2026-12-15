@@ -116,14 +116,23 @@ test("clock failures during suspend and resume do not mutate accumulated time an
   nowNs = 1_000_000_000n;
   assert.equal(publisher.getActiveTimestamp(), 1_000);
   fail = true;
-  assert.doesNotThrow(() => powerMonitor.emit("resume"));
   assert.doesNotThrow(() => powerMonitor.emit("suspend"));
   fail = false;
-  nowNs = 7_201_000_000_000n;
+  nowNs = 2_000_000_000n;
   powerMonitor.emit("resume");
   assert.equal(publisher.getActiveTimestamp(), 1_000);
+
   nowNs += 1_000_000_000n;
   assert.equal(publisher.getActiveTimestamp(), 2_000);
+  powerMonitor.emit("suspend");
+  fail = true;
+  assert.doesNotThrow(() => powerMonitor.emit("resume"));
+  fail = false;
+  nowNs = 7_202_000_000_000n;
+  powerMonitor.emit("resume");
+  assert.equal(publisher.getActiveTimestamp(), 2_000);
+  nowNs += 1_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 3_000);
   publisher.destroy();
 });
 
