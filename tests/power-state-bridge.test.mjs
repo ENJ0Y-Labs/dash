@@ -15,6 +15,7 @@ test("main-process active clock accumulates awake time and freezes during OS sus
   nowNs = 5_000_000_000n;
   assert.equal(publisher.getActiveTimestamp(), 5_000);
   nowNs = 8_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 8_000);
   powerMonitor.emit("suspend");
   assert.equal(publisher.getActiveTimestamp(), 8_000);
   nowNs = 7_208_000_000_000n;
@@ -39,18 +40,16 @@ test("unexpected and duplicate resume notifications preserve a monotonic active 
   const publisher = createPowerStatePublisher({ powerMonitor, getWebContents: () => ({ send: (...args) => sent.push(args) }), monotonicNow: () => nowNs });
   powerMonitor.emit("resume");
   nowNs = 2_000_000_000n;
-  powerMonitor.emit("suspend");
-  powerMonitor.emit("suspend");
+  powerMonitor.emit("suspend"); // stale suspend callback is ignored after unexpected resume
   nowNs = 100_000_000_000n;
   powerMonitor.emit("resume");
   powerMonitor.emit("resume");
   nowNs = 103_000_000_000n;
-  assert.equal(publisher.getActiveTimestamp(), 5_000);
+  assert.equal(publisher.getActiveTimestamp(), 3_000);
   assert.deepEqual(sent, [
     ["dash:power-state", { state: "resume", sequence: 1 }],
-    ["dash:power-state", { state: "suspend", sequence: 2 }],
-    ["dash:power-state", { state: "resume", sequence: 3 }],
-    ["dash:power-state", { state: "resume", sequence: 4 }]
+    ["dash:power-state", { state: "resume", sequence: 2 }],
+    ["dash:power-state", { state: "resume", sequence: 3 }]
   ]);
   publisher.destroy();
 });
@@ -80,6 +79,24 @@ test("missed suspend callback discards uncertain time and preserves the last ver
   assert.equal(publisher.getActiveTimestamp(), 120_000);
   nowNs += 60_000_000_000n;
   assert.equal(publisher.getActiveTimestamp(), 180_000);
+  publisher.destroy();
+});
+
+test("delayed main-process suspend callback after resume cannot add sleep time", () => {
+  const powerMonitor = new EventEmitter();
+  let nowNs = 0n;
+  const publisher = createPowerStatePublisher({ powerMonitor, getWebContents: () => null, monotonicNow: () => nowNs });
+  nowNs = 60_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 60_000);
+
+  // The main process observes resume first. A delayed suspend callback from
+  // the same OS cycle then arrives and must not freeze or inflate the clock.
+  nowNs += 7_200_000_000_000n;
+  powerMonitor.emit("resume");
+  powerMonitor.emit("suspend");
+  assert.equal(publisher.getActiveTimestamp(), 60_000);
+  nowNs += 60_000_000_000n;
+  assert.equal(publisher.getActiveTimestamp(), 120_000);
   publisher.destroy();
 });
 
