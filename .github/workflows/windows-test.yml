@@ -13,6 +13,7 @@ on:
       - fix/phase-3.1-stable-dpi-drag
       - feature/phase-3.2-character-petting
       - feature/phase-3.5-desktop-roaming
+      - feature/phase-4.2.3-personality-coordinator
   pull_request:
     branches:
       - main
@@ -44,6 +45,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Run focused personality coordinator and power bridge tests
+        run: node --test tests/personality-coordinator.test.mjs tests/power-state-bridge.test.mjs
 
       - name: Run focused character interaction tests
         run: node --test tests/character-interactions.test.mjs

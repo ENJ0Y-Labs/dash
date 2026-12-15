@@ -4,7 +4,9 @@ function createContextMenu({
   triggerElement,
   menuElement,
   controller,
-  desktopBridge
+  desktopBridge,
+  onFeed = null,
+  getTimestamp = null
 }) {
   if (!documentRef || typeof documentRef.addEventListener !== "function" ||
       typeof documentRef.removeEventListener !== "function") {
@@ -30,6 +32,15 @@ function createContextMenu({
   if (!desktopBridge || typeof desktopBridge.exitApp !== "function") {
     throw new TypeError("The desktop bridge must provide exitApp");
   }
+  if (onFeed !== null && typeof onFeed !== "function") {
+    throw new TypeError("onFeed must be a function when provided");
+  }
+  if (getTimestamp !== null && typeof getTimestamp !== "function") {
+    throw new TypeError("getTimestamp must be a function when provided");
+  }
+  if ((onFeed === null) !== (getTimestamp === null)) {
+    throw new TypeError("Feeding callback and timestamp provider must be supplied together");
+  }
 
   const menuItems = Array.from(menuElement.querySelectorAll('[role="menuitem"]'));
   if (menuItems.length === 0) {
@@ -39,6 +50,7 @@ function createContextMenu({
   let destroyed = false;
   let isOpen = false;
   let anchor = { x: 8, y: 8 };
+  let feedEventSequence = 0;
 
   function updateAvailability() {
     const state = controller.getCurrentState();
@@ -49,6 +61,9 @@ function createContextMenu({
           break;
         case "sleep":
           item.disabled = state !== "idle" && state !== "walk";
+          break;
+        case "feed":
+          item.disabled = (state !== "idle" && state !== "walk") || !onFeed;
           break;
         case "exit":
           item.disabled = false;
@@ -205,6 +220,18 @@ function createContextMenu({
         break;
       case "sleep":
         if (state === "idle" || state === "walk") completed = controller.playOnce("sleepStretch");
+        break;
+      case "feed":
+        if ((state !== "idle" && state !== "walk") || !onFeed || !getTimestamp) break;
+        try {
+          completed = onFeed(Object.freeze({
+            eventId: "dash-feed-" + (++feedEventSequence),
+            type: "feeding",
+            timestamp: getTimestamp()
+          })) !== false;
+        } catch {
+          completed = false;
+        }
         break;
       case "exit":
         desktopBridge.exitApp();

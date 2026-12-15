@@ -52,7 +52,7 @@ class FakeEventTarget {
   listenerCount(type) { return this.listeners.get(type)?.size || 0; }
 }
 
-function setup({ desktopBridge = null, roamingController = null } = {}) {
+function setup({ desktopBridge = null, roamingController = null, onSuccessfulPetting = null, getTimestamp = null } = {}) {
   const scheduler = new FakeScheduler();
   const frames = [];
   const controller = createAnimationController({
@@ -69,7 +69,9 @@ function setup({ desktopBridge = null, roamingController = null } = {}) {
     documentRef,
     controller,
     desktopBridge,
-    roamingController
+    roamingController,
+    onSuccessfulPetting,
+    getTimestamp
   });
   return {
     scheduler,
@@ -457,5 +459,43 @@ test("renderer teardown releases pointer capture and removes petting listeners a
   assert.equal(state.characterElement.listenerCount("animationend"), 0);
   assert.equal(state.characterElement.listenerCount("pointermove"), 0);
   assert.equal(state.characterElement.listenerCount("click"), 0);
+  state.controller.destroy();
+});
+
+
+test("successful petting emits one timestamped action when the existing gesture completes", () => {
+  const events = [];
+  let timestampCalls = 0;
+  const state = setup({
+    onSuccessfulPetting: (event) => events.push(event),
+    getTimestamp: () => { timestampCalls += 1; return 123.5; }
+  });
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16, shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 36, shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 14, shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 12, shiftKey: true }));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "successful-petting");
+  assert.match(events[0].eventId, /^dash-petting-/);
+  assert.equal(events[0].timestamp, 123.5);
+  assert.equal(timestampCalls, 1);
+  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 12, shiftKey: true }));
+  assert.equal(events.length, 1);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("cancelled and incomplete petting gestures do not emit action events", () => {
+  const events = [];
+  const state = setup({
+    onSuccessfulPetting: (event) => events.push(event),
+    getTimestamp: () => 500
+  });
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 14, shiftKey: true }));
+  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 14, shiftKey: true }));
+  assert.deepEqual(events, []);
+  state.interactions.destroy();
   state.controller.destroy();
 });

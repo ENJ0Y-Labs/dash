@@ -34,7 +34,9 @@ function createCharacterInteractions({
   controller,
   desktopBridge = null,
   diagnosticsBridge = null,
-  roamingController = null
+  roamingController = null,
+  onSuccessfulPetting = null,
+  getTimestamp = null
 }) {
   if (!characterElement || typeof characterElement.addEventListener !== "function" ||
       typeof characterElement.removeEventListener !== "function") {
@@ -55,6 +57,15 @@ function createCharacterInteractions({
       )) {
     throw new TypeError("The desktop bridge must provide the window drag lifecycle methods");
   }
+  if (onSuccessfulPetting !== null && typeof onSuccessfulPetting !== "function") {
+    throw new TypeError("onSuccessfulPetting must be a function when provided");
+  }
+  if (getTimestamp !== null && typeof getTimestamp !== "function") {
+    throw new TypeError("getTimestamp must be a function when provided");
+  }
+  if ((onSuccessfulPetting === null) !== (getTimestamp === null)) {
+    throw new TypeError("Petting event callback and timestamp provider must be supplied together");
+  }
   if (diagnosticsBridge !== null && typeof diagnosticsBridge.recordDragEvent !== "function") {
     throw new TypeError("The diagnostics bridge must provide recordDragEvent");
   }
@@ -62,6 +73,7 @@ function createCharacterInteractions({
   let destroyed = false;
   let pointerState = null;
   let suppressNextClick = false;
+  let pettingEventSequence = 0;
   const animationPauseReasons = new Set();
 
   function pauseWalkingAnimation(reason) {
@@ -203,6 +215,17 @@ function createCharacterInteractions({
           state.pathLength >= PETTING_MIN_PATH_LENGTH) {
         state.phase = "completed";
         showPettingResponse();
+        if (onSuccessfulPetting) {
+          try {
+            onSuccessfulPetting(Object.freeze({
+              eventId: "dash-petting-" + (++pettingEventSequence),
+              type: "successful-petting",
+              timestamp: getTimestamp()
+            }));
+          } catch {
+            // A failed personality callback must not interrupt the existing gesture response.
+          }
+        }
       }
     }
 

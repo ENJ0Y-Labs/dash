@@ -5,6 +5,7 @@ import { createCharacterInteractions } from "./animation/character-interactions.
 import { createCharacterRoamingController } from "./roaming/roaming-controller.mjs";
 import { createContextMenu } from "./interaction/context-menu.mjs";
 import { createPersonalityCoordinator } from "./personality/personality-coordinator.mjs";
+import { getPersonalityActivityForAnimationState } from "./animation/personality-activity.mjs";
 
 const characterImage = document.querySelector(".pet-image");
 const contextMenuElement = document.querySelector("#dash-context-menu");
@@ -91,8 +92,10 @@ try {
     definitions: animationDefinitions,
     initialState: "sleep",
     onStateChange: (state) => {
-      if (state === "sleep") personalityCoordinator.setActivity("sleeping", performance.now());
-      else if (state === "idle" || state === "walk") personalityCoordinator.setActivity("awake", performance.now());
+      const activity = getPersonalityActivityForAnimationState(state);
+      if (activity !== null && activity !== personalityCoordinator.getActivity()) {
+        personalityCoordinator.setActivity(activity, performance.now());
+      }
 
       if (state === "walk") {
         if (roaming.isStarted()) roaming.resume();
@@ -116,7 +119,9 @@ try {
     controller,
     desktopBridge: window.dash,
     diagnosticsBridge: window.dashDiagnostics ?? null,
-    roamingController: roaming
+    roamingController: roaming,
+    onSuccessfulPetting: (event) => personalityCoordinator.applyAction(event),
+    getTimestamp: () => performance.now()
   });
   contextMenu = createContextMenu({
     documentRef: document,
@@ -124,7 +129,9 @@ try {
     triggerElement: characterImage,
     menuElement: contextMenuElement,
     controller,
-    desktopBridge: window.dash
+    desktopBridge: window.dash,
+    onFeed: (event) => personalityCoordinator.applyAction(event),
+    getTimestamp: () => performance.now()
   });
 
   if (typeof window.dash.onPowerStateChanged !== "function") throw new Error("The desktop bridge must provide onPowerStateChanged");

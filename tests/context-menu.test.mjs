@@ -116,8 +116,10 @@ function setup({ state = "sleep", width = 240, height = 260 } = {}) {
   menu.ownerDocument = documentRef;
   const wake = new FakeTarget({ action: "wake" });
   const sleep = new FakeTarget({ action: "sleep" });
+  const feed = new FakeTarget({ action: "feed" });
   const exit = new FakeTarget({ action: "exit" });
-  for (const item of [wake, sleep, exit]) {
+  const feedCalls = [];
+  for (const item of [wake, sleep, feed, exit]) {
     item.ownerDocument = documentRef;
     item.parentElement = menu;
     menu.children.push(item);
@@ -145,11 +147,13 @@ function setup({ state = "sleep", width = 240, height = 260 } = {}) {
   };
   const contextMenu = createContextMenu({
     documentRef, windowRef, triggerElement: trigger,
-    menuElement: menu, controller, desktopBridge
+    menuElement: menu, controller, desktopBridge,
+    onFeed: (event) => { feedCalls.push(event); return true; },
+    getTimestamp: () => 456.75
   });
   return {
-    documentRef, windowRef, trigger, menu, wake, sleep, exit,
-    controller, contextMenu, stateCalls, exitCalls,
+    documentRef, windowRef, trigger, menu, wake, sleep, feed, exit,
+    controller, contextMenu, stateCalls, exitCalls, feedCalls,
     get state() { return currentState; },
     set state(next) { currentState = next; }
   };
@@ -414,5 +418,61 @@ test("destroy removes document, window, and menu-item listeners and resets tempo
   assert.equal(state.windowRef.listenerCount("resize"), 0);
   assert.equal(state.wake.listenerCount("click"), 0);
   assert.equal(state.sleep.listenerCount("click"), 0);
+  assert.equal(state.feed.listenerCount("click"), 0);
   assert.equal(state.exit.listenerCount("click"), 0);
+});
+
+
+test("Feed Dash is enabled only in stable idle and walk states", () => {
+  for (const currentState of ["idle", "walk"]) {
+    const state = setup({ state: currentState });
+    openByRightClick(state);
+    assert.equal(state.feed.disabled, false);
+    state.contextMenu.destroy();
+  }
+  for (const currentState of ["sleep", "yawn", "sleepStretch"]) {
+    const state = setup({ state: currentState });
+    openByRightClick(state);
+    assert.equal(state.feed.disabled, true);
+    state.contextMenu.destroy();
+  }
+});
+
+test("Feed Dash applies one feeding event and closes the menu", () => {
+  const state = setup({ state: "idle" });
+  openByRightClick(state);
+  state.feed.click();
+  assert.equal(state.feedCalls.length, 1);
+  assert.equal(state.feedCalls[0].type, "feeding");
+  assert.match(state.feedCalls[0].eventId, /^dash-feed-/);
+  assert.equal(state.feedCalls[0].timestamp, 456.75);
+  assert.equal(state.menu.hidden, true);
+  state.contextMenu.destroy();
+});
+
+test("Feed Dash revalidates stable state when clicked after the menu opens", () => {
+  const state = setup({ state: "walk" });
+  openByRightClick(state);
+  assert.equal(state.feed.disabled, false);
+  state.state = "sleep";
+  state.feed.click();
+  assert.deepEqual(state.feedCalls, []);
+  assert.equal(state.menu.hidden, false);
+  state.contextMenu.destroy();
+});
+
+test("Feed Dash remains disabled when no feeding callback is supplied", () => {
+  const state = setup({ state: "idle" });
+  state.contextMenu.destroy();
+  const menu = createContextMenu({
+    documentRef: state.documentRef,
+    windowRef: state.windowRef,
+    triggerElement: state.trigger,
+    menuElement: state.menu,
+    controller: state.controller,
+    desktopBridge: { exitApp() {} }
+  });
+  openByRightClick(state);
+  assert.equal(state.feed.disabled, true);
+  menu.destroy();
 });
