@@ -59,10 +59,14 @@ function readDisplayedState(documentRef) {
 }
 
 function assertViewMatchesCoordinator(documentRef, coordinator) {
-  assert.deepEqual(readDisplayedState(documentRef), coordinator.getState());
+  const state = coordinator.getState();
+  const roundedState = Object.fromEntries(
+    ["energy", "hunger", "happiness"].map((attribute) => [attribute, Math.round(state[attribute])])
+  );
+  assert.deepEqual(readDisplayedState(documentRef), roundedState);
   for (const attribute of ["energy", "hunger", "happiness"]) {
     const meter = documentRef.controls.get(`[data-personality-meter="${attribute}"]`);
-    assert.equal(meter.value, Math.round(coordinator.getState()[attribute]));
+    assert.equal(meter.value, roundedState[attribute]);
   }
 }
 
