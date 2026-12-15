@@ -25,11 +25,15 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 - Preserve the custom `app://dash/` origin, restrictive CSP, and asset path validation.
 
 ## Current project status
-- Phase 3.1 window dragging and its corrective stable-DPI implementation are integrated.
+- Phase 3.1 secure window dragging and stable-DPI correction are integrated.
 - Phase 3.2 character petting is implemented and user-accepted; automated Windows CI passed. CI does not replace physical desktop verification.
-- Phase 3.3 custom context menu is implemented, tested, and integrated into `main` (PR #12).
-- Phase 3.5 implementation details and its verification record are maintained in `docs/phase-3.5-desktop-roaming.md`.
-- Do not start Phase 4 personality systems, Phase 5 persistence, packaging, or release work without separate approval.
+- Phase 3.3 accessible custom context menu is implemented, tested, and integrated into `main` (PR #12).
+- Phase 3.5 desktop roaming is integrated; behaviour and verification are recorded in `docs/phase-3.5-desktop-roaming.md`.
+- Phase 4.1 personality engine is integrated.
+- Phase 4.2.1 time-based personality calculations and Phase 4.2.2 action effects are integrated.
+- Phase 4.2.3 personality coordinator, scheduler, animation activity synchronization, action integration, and power-aware active clock are complete and integrated through PR #18. See `docs/phase-4.2.3-personality-coordinator.md`.
+- Phase 4.2.4 has not started and requires separate explicit approval.
+- Phase 5 persistence, packaging, and release work require separate approval.
 
 ## Interaction constraints
 - Ordinary left-button dragging retains the six-CSS-pixel Euclidean threshold.
