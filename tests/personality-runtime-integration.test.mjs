@@ -196,8 +196,8 @@ test("teardown cancels scheduled work, unsubscribes the view, and ignores late c
   runtime.scheduler.start();
   const staleTimerCallback = [...runtime.timers.jobs.values()][0].callback;
 
-  runtime.scheduler.destroy();
   runtime.view.destroy();
+  runtime.scheduler.destroy();
   assert.equal(runtime.timers.jobs.size, 0);
 
   runtime.setTimestamp(60_000);
