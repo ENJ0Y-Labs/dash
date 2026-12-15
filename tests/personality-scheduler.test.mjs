@@ -134,6 +134,69 @@ test("delayed suspend delivery cannot make a resumed renderer count OS suspended
   powerPublisher.destroy();
 });
 
+test("missed main-process suspend callback excludes two hours from personality calculations and recovers", () => {
+  const timers = fakeTimers();
+  const powerMonitor = new EventEmitter();
+  const pendingRendererNotifications = [];
+  let mainMonotonicNs = 0n;
+  const powerPublisher = createPowerStatePublisher({
+    powerMonitor,
+    getWebContents: () => ({ send: (_channel, event) => pendingRendererNotifications.push(event) }),
+    monotonicNow: () => mainMonotonicNs
+  });
+  const coordinator = createPersonalityCoordinator({
+    initialTimestamp: powerPublisher.getActiveTimestamp(),
+    initialActivity: "awake"
+  });
+  const scheduler = createPersonalityScheduler({
+    coordinator,
+    getTimestamp: () => powerPublisher.getActiveTimestamp(),
+    schedule: timers.schedule,
+    cancel: timers.cancel
+  });
+  const deliver = createPowerStateEventHandler(scheduler);
+
+  scheduler.start();
+  mainMonotonicNs = 60_000_000_000n;
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 79, hunger: 20.5, happiness: 70 });
+
+  // Simulate Windows sleeping for two hours without the main process handling
+  // the suspend event. Only resume is delivered to the main process.
+  mainMonotonicNs += 7_200_000_000_000n;
+  powerMonitor.emit("resume");
+
+  // The renderer ticks before it receives the queued resume notification.
+  // The authoritative main-process timestamp is already safely rebased.
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 79, hunger: 20.5, happiness: 70 });
+  assert.equal(pendingRendererNotifications.length, 1);
+  assert.deepEqual(pendingRendererNotifications[0], { state: "resume", sequence: 1 });
+  deliver(pendingRendererNotifications.shift());
+  assert.equal(scheduler.isRunning(), true);
+
+  mainMonotonicNs += 60_000_000_000n;
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 78, hunger: 21, happiness: 70 });
+
+  // Verify another complete suspend/resume cycle after recovery.
+  powerMonitor.emit("suspend");
+  const beforeSecondSleep = coordinator.getState();
+  mainMonotonicNs += 7_200_000_000_000n;
+  powerMonitor.emit("resume");
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), beforeSecondSleep);
+  for (const notification of pendingRendererNotifications.splice(0)) deliver(notification);
+
+  mainMonotonicNs += 60_000_000_000n;
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 77, hunger: 21.5, happiness: 70 });
+
+  scheduler.destroy();
+  coordinator.destroy();
+  powerPublisher.destroy();
+});
+
 test("duplicate and out-of-order renderer notifications remain idempotent", () => {
   const timers = fakeTimers();
   const coordinator = createPersonalityCoordinator({ initialTimestamp: 0, initialActivity: "awake" });
