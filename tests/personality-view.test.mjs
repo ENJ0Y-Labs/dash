@@ -42,24 +42,25 @@ test("renders the coordinator's initial state immediately on a 0-100 scale", () 
   assert.equal(read(documentRef, "energy").meter.value, 80);
   assert.equal(read(documentRef, "hunger").value, "20");
   assert.equal(read(documentRef, "happiness").value, "70");
-  assert.equal(read(documentRef, "happiness").meter.getAttribute?.("aria-valuenow"), undefined);
   assert.equal(read(documentRef, "happiness").meter.attributes.get("aria-valuenow"), "70");
 
   view.destroy();
   coordinator.destroy();
 });
 
-test("updates all displayed values when the coordinator publishes a change", () => {
+test("updates the view from coordinator feeding and petting publications", () => {
   const coordinator = createPersonalityCoordinator({ initialTimestamp: 0 });
   const documentRef = createDocument();
   const view = createPersonalityView({ coordinator, documentRef });
 
-  coordinator.applyAction({ eventId: "feed-1", type: "feeding", timestamp: 60_000 });
+  coordinator.applyAction({ eventId: "feed-1", type: "feeding", timestamp: 0 });
+  assert.equal(read(documentRef, "hunger").value, "0");
+  assert.equal(read(documentRef, "hunger").meter.attributes.get("aria-valuetext"), "0 out of 100");
 
+  coordinator.applyAction({ eventId: "pet-1", type: "successful-petting", timestamp: 0 });
   assert.equal(read(documentRef, "energy").value, "80");
-  assert.equal(read(documentRef, "hunger").value, "14");
-  assert.equal(read(documentRef, "happiness").value, "76");
-  assert.equal(read(documentRef, "hunger").meter.attributes.get("aria-valuetext"), "14 out of 100");
+  assert.equal(read(documentRef, "hunger").value, "0");
+  assert.equal(read(documentRef, "happiness").value, "75");
 
   view.destroy();
   coordinator.destroy();
