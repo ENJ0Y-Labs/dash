@@ -167,3 +167,24 @@ test("destroy is idempotent and rejects future mutation or subscription", () => 
   assert.throws(() => coordinator.applyAction({ eventId: "x", type: "feeding", timestamp: 10_000 }), /destroyed/);
   assert.throws(() => coordinator.subscribe(() => {}), /destroyed/);
 });
+
+
+test("rebases the monotonic timestamp without counting suspended time", () => {
+  const coordinator = create({ initialActivity: "awake" });
+  coordinator.advanceTo(40_000);
+  const before = coordinator.getState();
+  coordinator.rebaseTimestamp(10_000_000);
+  assert.strictEqual(coordinator.getState(), before);
+  coordinator.advanceTo(10_060_000);
+  assert.deepEqual(coordinator.getState(), { energy: 78.5, hunger: 20.75, happiness: 70 });
+  coordinator.destroy();
+});
+
+test("rejects a backwards rebase without changing the current state", () => {
+  const coordinator = create();
+  coordinator.advanceTo(40_000);
+  assert.throws(() => coordinator.rebaseTimestamp(39_999), RangeError);
+  coordinator.advanceTo(70_000);
+  assert.equal(coordinator.getState().energy, 82);
+  coordinator.destroy();
+});

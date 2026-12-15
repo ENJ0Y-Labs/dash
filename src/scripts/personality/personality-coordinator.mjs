@@ -120,6 +120,15 @@ function createPersonalityCoordinator({
     return state;
   }
 
+  function rebaseTimestamp(timestamp) {
+    assertActive();
+    if (!isTimestamp(timestamp) || timestamp < lastTimestamp) {
+      throw new RangeError("Rebased timestamp must be finite, non-negative, and monotonic");
+    }
+    lastTimestamp = timestamp;
+    return state;
+  }
+
   function setActivity(nextActivity, timestamp) {
     assertActive();
     if (!ACTIVITIES.has(nextActivity)) {
@@ -188,6 +197,7 @@ function createPersonalityCoordinator({
     getState: () => state,
     getActivity: () => activity,
     advanceTo,
+    rebaseTimestamp,
     setActivity,
     applyAction,
     subscribe,

@@ -4,6 +4,7 @@ import { createCharacterRenderer } from "./animation/character-renderer.mjs";
 import { createCharacterInteractions } from "./animation/character-interactions.mjs";
 import { createCharacterRoamingController } from "./roaming/roaming-controller.mjs";
 import { createContextMenu } from "./interaction/context-menu.mjs";
+import { createPersonalityCoordinator } from "./personality/personality-coordinator.mjs";
 
 const characterImage = document.querySelector(".pet-image");
 const contextMenuElement = document.querySelector("#dash-context-menu");
@@ -14,12 +15,68 @@ let interactions;
 let contextMenu;
 let roaming;
 let removeRoamingVisibilityListener;
+let personalityCoordinator;
+let personalityScheduler = null;
+let removePowerStateListener;
+let personalitySuspended = false;
+
+function stopPersonalityScheduler() {
+  if (personalityScheduler === null) return;
+  clearInterval(personalityScheduler);
+  personalityScheduler = null;
+}
+
+function startPersonalityScheduler() {
+  if (!personalityCoordinator || personalitySuspended || personalityScheduler !== null) return;
+  personalityScheduler = setInterval(() => {
+    try {
+      personalityCoordinator.advanceTo(performance.now());
+    } catch (error) {
+      stopPersonalityScheduler();
+      console.error("Dash personality scheduler stopped:", error);
+    }
+  }, 60_000);
+}
+
+function handlePowerStateChanged(powerState) {
+  if (!personalityCoordinator) return;
+  if (powerState === "suspend") {
+    if (personalitySuspended) return;
+    personalitySuspended = true;
+    stopPersonalityScheduler();
+    try {
+      personalityCoordinator.advanceTo(performance.now());
+    } catch (error) {
+      console.error("Dash could not finalize personality time before suspend:", error);
+    }
+    return;
+  }
+  if (powerState === "resume" && personalitySuspended) {
+    try {
+      personalityCoordinator.rebaseTimestamp(performance.now());
+      personalitySuspended = false;
+      startPersonalityScheduler();
+    } catch (error) {
+      console.error("Dash could not rebase personality time after resume:", error);
+    }
+  }
+}
+
+function destroyPersonalityCoordinator() {
+  stopPersonalityScheduler();
+  removePowerStateListener?.();
+  removePowerStateListener = null;
+  personalityCoordinator?.destroy();
+  personalityCoordinator = null;
+  personalitySuspended = true;
+}
 
 try {
   if (!characterImage || !contextMenuElement) {
     throw new Error("Dash character or context menu element was not found");
   }
 
+  personalityCoordinator = createPersonalityCoordinator({ initialTimestamp: performance.now(), initialActivity: "sleeping" });
   renderer = createCharacterRenderer(characterImage);
   roaming = createCharacterRoamingController({
     characterElement: characterImage,
@@ -34,6 +91,9 @@ try {
     definitions: animationDefinitions,
     initialState: "sleep",
     onStateChange: (state) => {
+      if (state === "sleep") personalityCoordinator.setActivity("sleeping", performance.now());
+      else if (state === "idle" || state === "walk") personalityCoordinator.setActivity("awake", performance.now());
+
       if (state === "walk") {
         if (roaming.isStarted()) roaming.resume();
         else roaming.start();
@@ -67,6 +127,10 @@ try {
     desktopBridge: window.dash
   });
 
+  if (typeof window.dash.onPowerStateChanged !== "function") throw new Error("The desktop bridge must provide onPowerStateChanged");
+  removePowerStateListener = window.dash.onPowerStateChanged(handlePowerStateChanged);
+  startPersonalityScheduler();
+
   removeRoamingVisibilityListener = window.dash.onRoamingVisibilityChanged((hidden) => {
     if (hidden) controller.pause();
     else controller.resume();
@@ -78,6 +142,7 @@ try {
 
   window.addEventListener("pagehide", () => {
     removeRoamingVisibilityListener?.();
+    destroyPersonalityCoordinator();
     roaming.stop();
     contextMenu.destroy();
     interactions.destroy();
@@ -86,6 +151,7 @@ try {
   }, { once: true });
 } catch (error) {
   removeRoamingVisibilityListener?.();
+  destroyPersonalityCoordinator();
   roaming?.stop();
   contextMenu?.destroy();
   interactions?.destroy();

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, protocol, screen, powerMonitor } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {
@@ -8,6 +8,7 @@ const {
 const { isValidDragDiagnostic } = require("./drag-diagnostics.cjs");
 const { isTrustedNoPayloadAction } = require("./desktop-actions.cjs");
 const { createWindowRoamingController } = require("./window-roaming.cjs");
+const { createPowerStatePublisher } = require("./power-state-events.cjs");
 const {
   isTrustedRoamingDirectionRequest,
   isTrustedRoamingReasonRequest,
@@ -48,6 +49,7 @@ let diagnosticWriteQueue = Promise.resolve();
 let diagnosticShutdownPending = false;
 let windowDragController = null;
 let windowRoamingController = null;
+let powerStatePublisher = null;
 
 
 function response(status, message, headers = {}) {
@@ -391,6 +393,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     await registerAppProtocol();
+    powerStatePublisher = createPowerStatePublisher({ powerMonitor, getWebContents: () => mainWindow?.webContents ?? null });
     if (DRAG_DIAGNOSTICS_ENABLED) {
       await fs.mkdir(app.getPath("userData"), { recursive: true });
       diagnosticLogPath = path.join(
@@ -411,6 +414,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on("before-quit", (event) => {
+    powerStatePublisher?.destroy();
+    powerStatePublisher = null;
     if (!DRAG_DIAGNOSTICS_ENABLED || diagnosticShutdownPending) return;
     event.preventDefault();
     diagnosticShutdownPending = true;

@@ -49,6 +49,15 @@ function resumeRoaming(reason = "animation") {
   return true;
 }
 
+function onPowerStateChanged(callback) {
+  if (typeof callback !== "function") return () => {};
+  const listener = (_event, state) => {
+    if (state === "suspend" || state === "resume") callback(state);
+  };
+  ipcRenderer.on("dash:power-state", listener);
+  return () => ipcRenderer.removeListener("dash:power-state", listener);
+}
+
 function onRoamingVisibilityChanged(callback) {
   if (typeof callback !== "function") return () => {};
   const listener = (_event, hidden) => {
@@ -68,7 +77,8 @@ contextBridge.exposeInMainWorld("dash", Object.freeze({
   stopRoaming,
   pauseRoaming,
   resumeRoaming,
-  onRoamingVisibilityChanged
+  onRoamingVisibilityChanged,
+  onPowerStateChanged
 }));
 
 // Exposed only when the main process explicitly enables local development diagnostics.
