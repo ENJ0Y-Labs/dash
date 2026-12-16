@@ -466,43 +466,37 @@ test("renderer teardown removes wheel petting listener and clears its visual res
   assert.equal(state.characterElement.listenerCount("pointermove"), 0);
   state.controller.destroy();
 });
-test("successful petting emits one timestamped action when the existing gesture completes", () => {
+test("successful wheel petting emits one timestamped action", () => {
   const events = [];
   let timestampCalls = 0;
   const state = setup({
-    onSuccessfulPetting: (event) => events.push(event),
+    onSuccessfulPetting: event => events.push(event),
     getTimestamp: () => { timestampCalls += 1; return 123.5; }
   });
-  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16, shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 36, shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 14, shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 12, shiftKey: true }));
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: 24 }));
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: -16 }));
   assert.equal(events.length, 1);
   assert.equal(events[0].type, "successful-petting");
   assert.match(events[0].eventId, /^dash-petting-/);
   assert.equal(events[0].timestamp, 123.5);
   assert.equal(timestampCalls, 1);
-  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 12, shiftKey: true }));
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: -100 }));
   assert.equal(events.length, 1);
   state.interactions.destroy();
   state.controller.destroy();
 });
-
-test("cancelled and incomplete petting gestures do not emit action events", () => {
+test("incomplete wheel movement does not emit a petting action", () => {
   const events = [];
   const state = setup({
-    onSuccessfulPetting: (event) => events.push(event),
+    onSuccessfulPetting: event => events.push(event),
     getTimestamp: () => 500
   });
-  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 14, shiftKey: true }));
-  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 14, shiftKey: true }));
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: 12 }));
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: -4 }));
   assert.deepEqual(events, []);
   state.interactions.destroy();
   state.controller.destroy();
 });
-
 test("passive hover is not manual activity, while clicks and deliberate shortcuts are", () => {
   const activities = [];
   const state = setup({ onManualActivity: reason => activities.push(reason) });
