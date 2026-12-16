@@ -32,7 +32,9 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 - Phase 4.1 personality engine is integrated.
 - Phase 4.2.1 time-based personality calculations and Phase 4.2.2 action effects are integrated.
 - Phase 4.2.3 personality coordinator, scheduler, animation activity synchronization, action integration, and power-aware active clock are complete and integrated through PR #18. See `docs/phase-4.2.3-personality-coordinator.md`.
-- Phase 4.2.4 has not started and requires separate explicit approval.
+- Phase 4.2.4 personality status presentation is complete and integrated through PR #19.
+- Phase 4.2.5 personality runtime integration coverage is complete and integrated through PR #20. It adds tests and Windows CI coverage only; see `docs/phase-4.2.5-runtime-integration.md`.
+- Phase 4.3 personality-driven behaviour is in planning. Implementation has not been approved and must not begin without explicit approval.
 - Phase 5 persistence, packaging, and release work require separate approval.
 
 ## Interaction constraints
