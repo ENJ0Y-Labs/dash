@@ -29,8 +29,6 @@ function createCharacterRoamingController({
   let started = false;
   let startGeneration = 0;
   let startPromise = null;
-  let startGeneration = 0;
-  let startPromise = null;
 
   function applyFacing() {
     characterElement.style.setProperty("--dash-facing-scale", String(direction));
