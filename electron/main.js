@@ -194,6 +194,7 @@ async function handleStartRoaming(event, direction, ...args) {
     const started = windowRoamingController.start(direction);
     return Object.freeze({ started: started === true });
   } catch (error) {
+    try { windowRoamingController?.stop(); } catch { /* Best-effort rollback of partial native startup. */ }
     console.error("Dash native roaming startup failed:", error);
     return Object.freeze({ started: false });
   }

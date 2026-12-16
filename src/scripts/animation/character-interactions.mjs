@@ -115,7 +115,7 @@ function createCharacterInteractions({
       return;
     }
     if (destroyed) return;
-    onManualActivity?.("character-click");
+    notifyManualActivity("character-click");
     const state = controller.getCurrentState();
     if (state === "sleep") controller.playOnce("yawn");
     else if (state === "idle") {
@@ -179,6 +179,10 @@ function createCharacterInteractions({
     }
   }
 
+  function notifyManualActivity(reason) {
+    try { onManualActivity?.(reason); } catch { /* A behaviour callback must not break input handling. */ }
+  }
+
   function showPettingResponse() {
     characterElement.classList?.remove("is-petted");
     void characterElement.offsetWidth;
@@ -218,7 +222,7 @@ function createCharacterInteractions({
           state.pathLength >= PETTING_MIN_PATH_LENGTH) {
         state.phase = "completed";
         showPettingResponse();
-        onManualActivity?.("petting");
+        notifyManualActivity("petting");
         if (onSuccessfulPetting) {
           try {
             onSuccessfulPetting(Object.freeze({
@@ -299,7 +303,7 @@ function createCharacterInteractions({
       if (distance < DRAG_THRESHOLD) return;
 
       state.state = "dragging";
-      onManualActivity?.("dragging");
+      notifyManualActivity("dragging");
       pauseWalkingAnimation("drag");
       characterElement.classList?.add("is-dragging");
       desktopBridge?.beginWindowDrag();
@@ -347,19 +351,19 @@ function createCharacterInteractions({
 
     switch (typeof event.key === "string" ? event.key.toLowerCase() : "") {
       case "y":
-        onManualActivity?.("keyboard-yawn");
+        notifyManualActivity("keyboard-yawn");
         controller.playOnce("yawn");
         break;
       case "s":
-        onManualActivity?.("keyboard-stretch");
+        notifyManualActivity("keyboard-stretch");
         controller.playOnce("stretch");
         break;
       case "z":
-        onManualActivity?.("keyboard-sleep");
+        notifyManualActivity("keyboard-sleep");
         if (controller.getCurrentState() !== "sleep") controller.playOnce("sleepStretch");
         break;
       case "r":
-        if (controller.getCurrentState() === "walk") { onManualActivity?.("keyboard-reverse"); roamingController?.reverse(); }
+        if (controller.getCurrentState() === "walk") { notifyManualActivity("keyboard-reverse"); roamingController?.reverse(); }
         break;
       default:
         break;
