@@ -256,6 +256,7 @@ test("resume retries one transient timestamp failure and resumes normal personal
   failFirstResumeTimestamp = true;
   assert.equal(deliver({ state: "resume", sequence: 2 }), true);
   assert.equal(resumeTimestampAttempts, 2);
+  failFirstResumeTimestamp = false;
   assert.deepEqual(coordinator.getState(), beforeResume);
   assert.equal(scheduler.isSuspended(), false);
   assert.equal(scheduler.isRunning(), true);
