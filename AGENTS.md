@@ -39,6 +39,7 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 
 ## Interaction constraints
 - Ordinary left-button dragging retains the six-CSS-pixel Euclidean threshold.
-- Shift + left-button petting is a separate renderer-only gesture and must never invoke native window dragging.
+- Back-and-forth mouse-wheel or two-finger touchpad scrolling over Dash is a renderer-only petting gesture; it must never invoke native window dragging.
+- Keep the personality status panel hidden unless Dash is hovered or keyboard-focused.
 - Preserve normal click-to-yawn behaviour, pointer capture cleanup, and renderer teardown cleanup.
 - Context-menu behaviour must not interfere with dragging or petting.
