@@ -218,3 +218,94 @@ test("duplicate and out-of-order renderer notifications remain idempotent", () =
   scheduler.destroy();
   coordinator.destroy();
 });
+
+test("resume retries one transient timestamp failure and resumes normal personality calculations", () => {
+  const timers = fakeTimers();
+  let timestamp = 0;
+  let failFirstResumeTimestamp = false;
+  let resumeTimestampAttempts = 0;
+  const errors = [];
+  const coordinator = createPersonalityCoordinator({ initialTimestamp: 0, initialActivity: "awake" });
+  const scheduler = createPersonalityScheduler({
+    coordinator,
+    getTimestamp: () => {
+      if (failFirstResumeTimestamp) {
+        resumeTimestampAttempts += 1;
+        if (resumeTimestampAttempts === 1) throw new Error("transient timestamp failure");
+      }
+      return timestamp;
+    },
+    schedule: timers.schedule,
+    cancel: timers.cancel,
+    onError: (error) => errors.push(error.message)
+  });
+  const deliver = createPowerStateEventHandler(scheduler);
+
+  scheduler.start();
+  timestamp = 60_000;
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 79, hunger: 20.5, happiness: 70 });
+
+  assert.equal(deliver({ state: "suspend", sequence: 1 }), true);
+  const beforeResume = coordinator.getState();
+  assert.equal(timers.jobs.size, 0);
+
+  // Simulate the uncertain two-hour interval. The first resume timestamp
+  // request fails, and the bounded retry succeeds without advancing state.
+  timestamp = 7_260_000;
+  failFirstResumeTimestamp = true;
+  assert.equal(deliver({ state: "resume", sequence: 2 }), true);
+  assert.equal(resumeTimestampAttempts, 2);
+  failFirstResumeTimestamp = false;
+  assert.deepEqual(coordinator.getState(), beforeResume);
+  assert.equal(scheduler.isSuspended(), false);
+  assert.equal(scheduler.isRunning(), true);
+  assert.equal(timers.jobs.size, 1);
+  assert.deepEqual(errors, []);
+
+  // The consumed notification cannot resume the scheduler a second time.
+  assert.equal(deliver({ state: "resume", sequence: 2 }), false);
+  assert.equal(resumeTimestampAttempts, 2);
+
+  timestamp += 60_000;
+  timers.tick();
+  assert.deepEqual(coordinator.getState(), { energy: 78, hunger: 21, happiness: 70 });
+
+  scheduler.destroy();
+  coordinator.destroy();
+});
+
+test("resume remains safely suspended and reports the final error after two timestamp failures", () => {
+  const timers = fakeTimers();
+  let failTimestamp = false;
+  let timestampAttempts = 0;
+  const errors = [];
+  const coordinator = createPersonalityCoordinator({ initialTimestamp: 0 });
+  const scheduler = createPersonalityScheduler({
+    coordinator,
+    getTimestamp: () => {
+      if (failTimestamp) {
+        timestampAttempts += 1;
+        throw new Error(`timestamp failure ${timestampAttempts}`);
+      }
+      return 0;
+    },
+    schedule: timers.schedule,
+    cancel: timers.cancel,
+    onError: (error) => errors.push(error.message)
+  });
+
+  scheduler.start();
+  assert.equal(scheduler.suspend(), true);
+  failTimestamp = true;
+  assert.equal(scheduler.resume(), false);
+
+  assert.equal(timestampAttempts, 2);
+  assert.equal(scheduler.isSuspended(), true);
+  assert.equal(scheduler.isRunning(), false);
+  assert.equal(timers.jobs.size, 0);
+  assert.deepEqual(errors, ["timestamp failure 2"]);
+
+  scheduler.destroy();
+  coordinator.destroy();
+});
