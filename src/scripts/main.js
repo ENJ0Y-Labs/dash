@@ -5,6 +5,7 @@ import { createCharacterInteractions } from "./animation/character-interactions.
 import { createCharacterRoamingController } from "./roaming/roaming-controller.mjs";
 import { createContextMenu } from "./interaction/context-menu.mjs";
 import { createPersonalityCoordinator } from "./personality/personality-coordinator.mjs";
+import { createPersonalityBehaviourController } from "./personality/personality-behaviour-controller.mjs";
 import { createPersonalityView } from "./personality/personality-view.mjs";
 import { getPersonalityActivityForAnimationState } from "./animation/personality-activity.mjs";
 import { createPersonalityScheduler } from "./personality/personality-scheduler.mjs";
@@ -22,14 +23,19 @@ let removeRoamingVisibilityListener;
 let personalityCoordinator;
 let personalityView;
 let personalityScheduler;
+let personalityBehaviourController;
 let removePowerStateListener;
 let powerStateEventHandler;
 
 function handlePowerStateChanged(powerEvent) {
+  if (powerEvent?.state === "suspend") personalityBehaviourController?.suspend();
   powerStateEventHandler?.(powerEvent);
+  if (powerEvent?.state === "resume") personalityBehaviourController?.resume();
 }
 
 function destroyPersonalityCoordinator() {
+  personalityBehaviourController?.destroy();
+  personalityBehaviourController = null;
   personalityView?.destroy();
   personalityView = null;
   personalityScheduler?.destroy();
@@ -73,21 +79,22 @@ try {
         personalityCoordinator.setActivity(activity, window.dash.getActiveTimestamp());
       }
 
-      if (state === "walk") {
-        if (roaming.isStarted()) roaming.resume();
-        else roaming.start();
-      } else if (state === "sleep" || state === "idle") {
-        roaming.stop();
-        if (controller?.resume) controller.resume();
-      } else {
-        roaming.pause();
-      }
+      if (state !== "walk" && state !== "sleep" && state !== "idle") roaming.pause("animation");
+      personalityBehaviourController?.handleAnimationStateChange(state);
     },
     onFrame: (framePath, state) => {
       renderer.showFrame(framePath);
       documentRoot.dataset.dashAnimationState = state;
     }
   });
+  personalityBehaviourController = createPersonalityBehaviourController({
+    coordinator: personalityCoordinator,
+    animationController: controller,
+    roamingController: roaming,
+    getTimestamp: () => window.dash.getActiveTimestamp(),
+    onError: (error) => console.error("Dash autonomous behaviour error:", error)
+  });
+  personalityBehaviourController.start();
   interactions = createCharacterInteractions({
     characterElement: characterImage,
     keyboardTarget: window,
@@ -96,7 +103,8 @@ try {
     desktopBridge: window.dash,
     diagnosticsBridge: window.dashDiagnostics ?? null,
     roamingController: roaming,
-    onSuccessfulPetting: (event) => personalityCoordinator.applyAction(event),
+    onSuccessfulPetting: (event) => { personalityBehaviourController.manualActivity("petting"); personalityCoordinator.applyAction(event); },
+    onManualActivity: (reason) => personalityBehaviourController.manualActivity(reason),
     getTimestamp: () => window.dash.getActiveTimestamp()
   });
   contextMenu = createContextMenu({
@@ -106,7 +114,8 @@ try {
     menuElement: contextMenuElement,
     controller,
     desktopBridge: window.dash,
-    onFeed: (event) => personalityCoordinator.applyAction(event),
+    behaviourController: personalityBehaviourController,
+    onFeed: (event) => { personalityBehaviourController.manualActivity("feeding"); return personalityCoordinator.applyAction(event); },
     getTimestamp: () => window.dash.getActiveTimestamp()
   });
 

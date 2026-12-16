@@ -6,7 +6,8 @@ function createContextMenu({
   controller,
   desktopBridge,
   onFeed = null,
-  getTimestamp = null
+  getTimestamp = null,
+  behaviourController = null
 }) {
   if (!documentRef || typeof documentRef.addEventListener !== "function" ||
       typeof documentRef.removeEventListener !== "function") {
@@ -32,6 +33,7 @@ function createContextMenu({
   if (!desktopBridge || typeof desktopBridge.exitApp !== "function") {
     throw new TypeError("The desktop bridge must provide exitApp");
   }
+  if (behaviourController !== null && (typeof behaviourController.requestManualSleep !== "function" || typeof behaviourController.requestManualWake !== "function" || typeof behaviourController.manualActivity !== "function")) throw new TypeError("A compatible behaviour controller is required");
   if (onFeed !== null && typeof onFeed !== "function") {
     throw new TypeError("onFeed must be a function when provided");
   }
@@ -216,10 +218,10 @@ function createContextMenu({
 
     switch (action) {
       case "wake":
-        if (state === "sleep") completed = controller.playOnce("yawn");
+        if (state === "sleep") completed = behaviourController ? behaviourController.requestManualWake() : controller.playOnce("yawn");
         break;
       case "sleep":
-        if (state === "idle" || state === "walk") completed = controller.playOnce("sleepStretch");
+        if (state === "idle" || state === "walk") completed = behaviourController ? behaviourController.requestManualSleep() : controller.playOnce("sleepStretch");
         break;
       case "feed":
         if ((state !== "idle" && state !== "walk") || !onFeed || !getTimestamp) break;
