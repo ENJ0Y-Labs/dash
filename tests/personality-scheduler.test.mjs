@@ -219,10 +219,8 @@ test("duplicate and out-of-order renderer notifications remain idempotent", () =
   coordinator.destroy();
 });
 
-
 test("resume retries one transient timestamp failure and resumes normal personality calculations", () => {
   const timers = fakeTimers();
-  const powerMonitor = new EventEmitter();
   let timestamp = 0;
   let failFirstResumeTimestamp = false;
   let resumeTimestampAttempts = 0;
