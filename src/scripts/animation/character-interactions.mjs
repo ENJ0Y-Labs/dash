@@ -20,7 +20,6 @@ const DRAG_THRESHOLD = 6;
 
 // Scroll deltas are normalized to CSS-pixel-like units before applying these
 // thresholds, so mouse wheels and high-resolution touchpad gestures share one rule.
-const PETTING_AXIS_LOCK_THRESHOLD = 6;
 const PETTING_MIN_OUTWARD_TRAVEL = 18;
 const PETTING_MIN_REVERSAL_TRAVEL = 12;
 const PETTING_MIN_PATH_LENGTH = 36;
@@ -102,13 +101,6 @@ function createCharacterInteractions({
   }
 
   function handleCharacterClick(event) {
-    // Shift-click is reserved for petting, including a stroke too short to qualify.
-    if (event?.shiftKey === true) {
-      suppressNextClick = false;
-      event.preventDefault?.();
-      event.stopPropagation?.();
-      return;
-    }
     if (suppressNextClick) {
       suppressNextClick = false;
       event?.preventDefault?.();
