@@ -96,6 +96,7 @@ function createCharacterInteractions({
   }
 
   function handlePointerLeave() {
+    wheelPettingState = null;
     resumeWalkingAnimation("hover");
     roamingController?.resume("hover");
   }
