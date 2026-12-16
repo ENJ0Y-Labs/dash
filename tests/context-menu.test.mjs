@@ -354,7 +354,7 @@ test("unavailable and unknown actions are disabled and cannot change application
   reopened.destroy();
 });
 
-test("right-click does not initiate dragging and Shift petting does not open the menu", () => {
+test("right-click does not initiate dragging and wheel petting does not open the menu", () => {
   const state = setup();
   const dragCalls = [];
   const controller = {
@@ -387,18 +387,8 @@ test("right-click does not initiate dragging and Shift petting does not open the
   assert.equal(state.contextMenu.isOpen(), true);
 
   state.contextMenu.close();
-  state.trigger.dispatch("pointerdown", {
-    button: 0, shiftKey: true, pointerType: "mouse", clientX: 0, clientY: 0
-  });
-  state.trigger.dispatch("pointermove", {
-    shiftKey: true, clientX: 18, clientY: 0
-  });
-  state.trigger.dispatch("pointermove", {
-    shiftKey: true, clientX: 6, clientY: 0
-  });
-  state.trigger.dispatch("pointermove", {
-    shiftKey: true, clientX: 0, clientY: 0
-  });
+  state.trigger.dispatch("wheel", { deltaX: 0, deltaY: 24, deltaMode: 0 });
+  state.trigger.dispatch("wheel", { deltaX: 0, deltaY: -16, deltaMode: 0 });
   assert.equal(state.contextMenu.isOpen(), false);
   assert.equal(state.trigger.classList.contains("is-petted"), true);
   assert.deepEqual(dragCalls, []);

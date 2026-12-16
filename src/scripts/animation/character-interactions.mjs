@@ -18,9 +18,8 @@ function isEditableElement(element) {
 // Phase 3.1 ordinary dragging keeps its original six CSS-pixel Euclidean threshold.
 const DRAG_THRESHOLD = 6;
 
-// Phase 3.2 thresholds are CSS pixels, not physical display pixels. See
-// docs/phase-3.2-character-petting.md for rationale and boundary-case tests.
-const PETTING_AXIS_LOCK_THRESHOLD = 6;
+// Scroll deltas are normalized to CSS-pixel-like units before applying these
+// thresholds, so mouse wheels and high-resolution touchpad gestures share one rule.
 const PETTING_MIN_OUTWARD_TRAVEL = 18;
 const PETTING_MIN_REVERSAL_TRAVEL = 12;
 const PETTING_MIN_PATH_LENGTH = 36;
@@ -76,6 +75,7 @@ function createCharacterInteractions({
   let pointerState = null;
   let suppressNextClick = false;
   let pettingEventSequence = 0;
+  let wheelPettingState = null;
   const animationPauseReasons = new Set();
 
   function pauseWalkingAnimation(reason) {
@@ -96,18 +96,12 @@ function createCharacterInteractions({
   }
 
   function handlePointerLeave() {
+    wheelPettingState = null;
     resumeWalkingAnimation("hover");
     roamingController?.resume("hover");
   }
 
   function handleCharacterClick(event) {
-    // Shift-click is reserved for petting, including a stroke too short to qualify.
-    if (event?.shiftKey === true) {
-      suppressNextClick = false;
-      event.preventDefault?.();
-      event.stopPropagation?.();
-      return;
-    }
     if (suppressNextClick) {
       suppressNextClick = false;
       event?.preventDefault?.();
@@ -189,57 +183,64 @@ function createCharacterInteractions({
     characterElement.classList?.add("is-petted");
   }
 
-  function handlePettingMove(state, event) {
-    if (state.phase === "cancelled" || state.phase === "completed") return;
-    if (event.shiftKey !== true) {
-      state.phase = "cancelled";
-      return;
-    }
-
-    const deltaX = event.clientX - state.lastX;
-    const deltaY = event.clientY - state.lastY;
-    state.pathLength += Math.hypot(deltaX, deltaY);
-
-    const fromStartX = event.clientX - state.startX;
-    const fromStartY = event.clientY - state.startY;
-    if (!state.axis &&
-        Math.hypot(fromStartX, fromStartY) >= PETTING_AXIS_LOCK_THRESHOLD) {
-      state.axis = Math.abs(fromStartX) >= Math.abs(fromStartY) ? "x" : "y";
-      const initialDelta = state.axis === "x" ? fromStartX : fromStartY;
-      state.direction = Math.sign(initialDelta);
-    }
-
-    if (state.axis) {
-      const coordinate = state.axis === "x" ? event.clientX : event.clientY;
-      const startCoordinate = state.axis === "x" ? state.startX : state.startY;
-      const outwardTravel = (coordinate - startCoordinate) * state.direction;
-      state.maxOutwardTravel = Math.max(state.maxOutwardTravel, outwardTravel);
-      const reversalTravel = state.maxOutwardTravel - outwardTravel;
-      state.phase = "stroking";
-
-      if (state.maxOutwardTravel >= PETTING_MIN_OUTWARD_TRAVEL &&
-          reversalTravel >= PETTING_MIN_REVERSAL_TRAVEL &&
-          state.pathLength >= PETTING_MIN_PATH_LENGTH) {
-        state.phase = "completed";
-        showPettingResponse();
-        notifyManualActivity("petting");
-        if (onSuccessfulPetting) {
-          try {
-            onSuccessfulPetting(Object.freeze({
-              eventId: "dash-petting-" + (++pettingEventSequence),
-              type: "successful-petting",
-              timestamp: getTimestamp()
-            }));
-          } catch {
-            // A failed personality callback must not interrupt the existing gesture response.
-          }
-        }
+  function emitSuccessfulPetting() {
+    showPettingResponse();
+    notifyManualActivity("petting");
+    if (onSuccessfulPetting) {
+      try {
+        onSuccessfulPetting(Object.freeze({
+          eventId: "dash-petting-" + (++pettingEventSequence),
+          type: "successful-petting",
+          timestamp: getTimestamp()
+        }));
+      } catch {
+        // A failed personality callback must not interrupt the visual response.
       }
     }
+  }
 
-    state.lastX = event.clientX;
-    state.lastY = event.clientY;
+  function normalizeWheelDelta(event, axis) {
+    const raw = axis === "x" ? event.deltaX : event.deltaY;
+    if (!Number.isFinite(raw)) return 0;
+    if (event.deltaMode === 1) return raw * 16;
+    if (event.deltaMode === 2) {
+      const dimension = axis === "x" ? keyboardTarget.innerWidth : keyboardTarget.innerHeight;
+      return raw * (Number.isFinite(dimension) && dimension > 0 ? dimension : 800);
+    }
+    return raw;
+  }
+
+  function handleWheelPetting(event) {
+    if (destroyed || event.ctrlKey === true) return;
+    const deltaX = normalizeWheelDelta(event, "x");
+    const deltaY = normalizeWheelDelta(event, "y");
+    if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < 1) return;
+
+    const axis = Math.abs(deltaX) > Math.abs(deltaY) ? "x" : "y";
+    const delta = axis === "x" ? deltaX : deltaY;
+    if (!wheelPettingState || wheelPettingState.axis !== axis) {
+      wheelPettingState = {
+        axis,
+        direction: Math.sign(delta),
+        position: 0,
+        maxOutwardTravel: 0,
+        pathLength: 0
+      };
+    }
+
+    const state = wheelPettingState;
+    state.position += delta * state.direction;
+    state.pathLength += Math.abs(delta);
+    state.maxOutwardTravel = Math.max(state.maxOutwardTravel, state.position);
+    const reversalTravel = state.maxOutwardTravel - state.position;
+
     event.preventDefault?.();
+    if (state.maxOutwardTravel >= PETTING_MIN_OUTWARD_TRAVEL &&
+        reversalTravel >= PETTING_MIN_REVERSAL_TRAVEL &&
+        state.pathLength >= PETTING_MIN_PATH_LENGTH) {
+      wheelPettingState = null;
+      emitSuccessfulPetting();
+    }
   }
 
   function handlePointerDown(event) {
@@ -247,31 +248,17 @@ function createCharacterInteractions({
     if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
 
     suppressNextClick = false;
-    const isPettingGesture = event.shiftKey === true && event.pointerType === "mouse";
     const pointerId = Number.isFinite(event.pointerId) ? event.pointerId : 1;
     pointerState = {
       pointerId,
-      state: isPettingGesture ? "petting-pending" : "drag-pending",
-      dragId: !isPettingGesture && diagnosticsBridge
+      state: "drag-pending",
+      dragId: diagnosticsBridge
         ? "drag-" + Date.now() + "-" + (++diagnosticDragSequence)
         : null,
       startX: event.clientX,
-      startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
-      axis: null,
-      direction: 0,
-      maxOutwardTravel: 0,
-      pathLength: 0,
-      phase: "pending"
+      startY: event.clientY
     };
-
-    if (isPettingGesture) {
-      suppressNextClick = true;
-      event.preventDefault?.();
-    } else {
-      recordDiagnostic(pointerState, "pointerdown", event);
-    }
+    recordDiagnostic(pointerState, "pointerdown", event);
 
     try {
       characterElement.setPointerCapture?.(pointerId);
@@ -285,16 +272,6 @@ function createCharacterInteractions({
     if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return;
 
     const state = pointerState;
-    if (state.state.startsWith("petting-")) {
-      handlePettingMove(state, event);
-      if (state.phase === "stroking" || state.phase === "completed") {
-        state.state = "petting-" + state.phase;
-      } else if (state.phase === "cancelled") {
-        state.state = "petting-cancelled";
-      }
-      return;
-    }
-
     if (state.state === "drag-pending") {
       const distance = Math.hypot(
         event.clientX - state.startX,
@@ -320,16 +297,12 @@ function createCharacterInteractions({
   function finishPointer(event) {
     if (!pointerState || event.pointerId !== pointerState.pointerId) return;
     const state = pointerState;
-    const isPettingGesture = state.state.startsWith("petting-");
-
-    if (!isPettingGesture) recordDiagnostic(state, event.type, event);
+    recordDiagnostic(state, event.type, event);
 
     if (state.state === "dragging") {
       suppressNextClick = true;
       desktopBridge?.endWindowDrag();
       resumeWalkingAnimation("drag");
-    } else if (isPettingGesture) {
-      suppressNextClick = event.type === "pointerup";
     }
 
     pointerState = null;
@@ -380,6 +353,7 @@ function createCharacterInteractions({
   characterElement.addEventListener("lostpointercapture", finishPointer);
   characterElement.addEventListener("animationend", handlePettingAnimationEnd);
   characterElement.addEventListener("animationcancel", handlePettingAnimationEnd);
+  characterElement.addEventListener("wheel", handleWheelPetting, { passive: false });
   keyboardTarget.addEventListener("keydown", handleKeydown);
 
   return Object.freeze({
@@ -397,6 +371,7 @@ function createCharacterInteractions({
         }
       }
       suppressNextClick = false;
+      wheelPettingState = null;
       characterElement.classList?.remove("is-dragging");
       characterElement.classList?.remove("is-petted");
       animationPauseReasons.clear();
@@ -410,6 +385,7 @@ function createCharacterInteractions({
       characterElement.removeEventListener("lostpointercapture", finishPointer);
       characterElement.removeEventListener("animationend", handlePettingAnimationEnd);
       characterElement.removeEventListener("animationcancel", handlePettingAnimationEnd);
+      characterElement.removeEventListener("wheel", handleWheelPetting);
       keyboardTarget.removeEventListener("keydown", handleKeydown);
     }
   });
