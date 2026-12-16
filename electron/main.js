@@ -185,9 +185,19 @@ function handleExitApp(event, ...args) {
   app.quit();
 }
 
-function handleStartRoaming(event, direction, ...args) {
-  if (!isTrustedRoamingDirectionRequest(event, mainWindow, [direction, ...args])) return;
-  windowRoamingController?.start(direction);
+async function handleStartRoaming(event, direction, ...args) {
+  if (!isTrustedRoamingDirectionRequest(event, mainWindow, [direction, ...args]) ||
+      !windowRoamingController || !mainWindow || mainWindow.isDestroyed()) {
+    return Object.freeze({ started: false });
+  }
+  try {
+    const started = windowRoamingController.start(direction);
+    return Object.freeze({ started: started === true });
+  } catch (error) {
+    try { windowRoamingController?.stop(); } catch { /* Best-effort rollback of partial native startup. */ }
+    console.error("Dash native roaming startup failed:", error);
+    return Object.freeze({ started: false });
+  }
 }
 
 function handleSetRoamingDirection(event, direction, ...args) {
@@ -275,7 +285,7 @@ ipcMain.on("dash:begin-window-drag", handleWindowDragStart);
 ipcMain.on("dash:move-window-drag", handleWindowDragMove);
 ipcMain.on("dash:end-window-drag", handleWindowDragEnd);
 ipcMain.on("dash:exit-app", handleExitApp);
-ipcMain.on("dash:start-roaming", handleStartRoaming);
+ipcMain.handle("dash:start-roaming", handleStartRoaming);
 ipcMain.on("dash:set-roaming-direction", handleSetRoamingDirection);
 ipcMain.on("dash:stop-roaming", handleStopRoaming);
 ipcMain.on("dash:pause-roaming", handlePauseRoaming);

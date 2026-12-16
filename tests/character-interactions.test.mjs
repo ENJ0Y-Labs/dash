@@ -52,7 +52,7 @@ class FakeEventTarget {
   listenerCount(type) { return this.listeners.get(type)?.size || 0; }
 }
 
-function setup({ desktopBridge = null, roamingController = null, onSuccessfulPetting = null, getTimestamp = null } = {}) {
+function setup({ desktopBridge = null, roamingController = null, onSuccessfulPetting = null, getTimestamp = null, onManualActivity = null } = {}) {
   const scheduler = new FakeScheduler();
   const frames = [];
   const controller = createAnimationController({
@@ -71,7 +71,8 @@ function setup({ desktopBridge = null, roamingController = null, onSuccessfulPet
     desktopBridge,
     roamingController,
     onSuccessfulPetting,
-    getTimestamp
+    getTimestamp,
+    onManualActivity
   });
   return {
     scheduler,
@@ -496,6 +497,32 @@ test("cancelled and incomplete petting gestures do not emit action events", () =
   state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 14, shiftKey: true }));
   state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 14, shiftKey: true }));
   assert.deepEqual(events, []);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
+test("passive hover is not manual activity, while clicks and deliberate shortcuts are", () => {
+  const activities = [];
+  const state = setup({ onManualActivity: reason => activities.push(reason) });
+  state.controller.requestState("walk");
+  state.characterElement.dispatch("pointerenter");
+  state.characterElement.dispatch("pointerleave");
+  assert.deepEqual(activities, []);
+  state.characterElement.dispatch("click");
+  press(state.keyboardTarget, "s");
+  assert.deepEqual(activities, ["character-click", "keyboard-stretch"]);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+test("a drag is manual activity only after crossing the existing drag threshold", () => {
+  const activities = [];
+  const state = setup({ onManualActivity: reason => activities.push(reason) });
+  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown"));
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 15 }));
+  assert.deepEqual(activities, []);
+  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16 }));
+  assert.deepEqual(activities, ["dragging"]);
+  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 16 }));
   state.interactions.destroy();
   state.controller.destroy();
 });

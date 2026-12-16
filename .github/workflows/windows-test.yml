@@ -14,6 +14,7 @@ on:
       - feature/phase-3.2-character-petting
       - feature/phase-3.5-desktop-roaming
       - feature/phase-4.2.3-personality-coordinator
+      - feature/phase-4.3-personality-driven-behaviour
   pull_request:
     branches:
       - main
@@ -45,6 +46,15 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Run personality behaviour policy tests
+        run: node --test tests/personality-behaviour-policy.test.mjs
+
+      - name: Run personality behaviour controller tests
+        run: node --test tests/personality-behaviour-controller.test.mjs
+
+      - name: Run personality behaviour runtime integration tests
+        run: node --test tests/personality-behaviour-runtime-integration.test.mjs
 
       - name: Run focused personality coordinator and power bridge tests
         run: node --test tests/personality-coordinator.test.mjs tests/personality-coordinator-integration.test.mjs tests/personality-scheduler.test.mjs tests/power-state-bridge.test.mjs

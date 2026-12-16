@@ -22,8 +22,9 @@ function exitApp() {
 
 function startRoaming(direction) {
   if (direction !== 1 && direction !== -1) return false;
-  ipcRenderer.send("dash:start-roaming", direction);
-  return true;
+  return ipcRenderer.invoke("dash:start-roaming", direction).then((result) =>
+    result === true || result?.started === true
+  );
 }
 
 function setRoamingDirection(direction) {

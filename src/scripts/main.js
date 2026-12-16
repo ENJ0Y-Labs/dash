@@ -5,6 +5,7 @@ import { createCharacterInteractions } from "./animation/character-interactions.
 import { createCharacterRoamingController } from "./roaming/roaming-controller.mjs";
 import { createContextMenu } from "./interaction/context-menu.mjs";
 import { createPersonalityCoordinator } from "./personality/personality-coordinator.mjs";
+import { createPersonalityBehaviourController } from "./personality/personality-behaviour-controller.mjs";
 import { createPersonalityView } from "./personality/personality-view.mjs";
 import { getPersonalityActivityForAnimationState } from "./animation/personality-activity.mjs";
 import { createPersonalityScheduler } from "./personality/personality-scheduler.mjs";
@@ -22,14 +23,19 @@ let removeRoamingVisibilityListener;
 let personalityCoordinator;
 let personalityView;
 let personalityScheduler;
+let personalityBehaviourController;
 let removePowerStateListener;
 let powerStateEventHandler;
 
 function handlePowerStateChanged(powerEvent) {
+  if (powerEvent?.state === "suspend") personalityBehaviourController?.suspend();
   powerStateEventHandler?.(powerEvent);
+  if (powerEvent?.state === "resume") personalityBehaviourController?.resume();
 }
 
 function destroyPersonalityCoordinator() {
+  personalityBehaviourController?.destroy();
+  personalityBehaviourController = null;
   personalityView?.destroy();
   personalityView = null;
   personalityScheduler?.destroy();
@@ -73,21 +79,22 @@ try {
         personalityCoordinator.setActivity(activity, window.dash.getActiveTimestamp());
       }
 
-      if (state === "walk") {
-        if (roaming.isStarted()) roaming.resume();
-        else roaming.start();
-      } else if (state === "sleep" || state === "idle") {
-        roaming.stop();
-        if (controller?.resume) controller.resume();
-      } else {
-        roaming.pause();
-      }
+      if (state !== "walk" && state !== "sleep" && state !== "idle") roaming.pause("animation");
+      personalityBehaviourController?.handleAnimationStateChange(state);
     },
     onFrame: (framePath, state) => {
       renderer.showFrame(framePath);
       documentRoot.dataset.dashAnimationState = state;
     }
   });
+  personalityBehaviourController = createPersonalityBehaviourController({
+    coordinator: personalityCoordinator,
+    animationController: controller,
+    roamingController: roaming,
+    getTimestamp: () => window.dash.getActiveTimestamp(),
+    onError: (error) => console.error("Dash autonomous behaviour error:", error)
+  });
+  personalityBehaviourController.start();
   interactions = createCharacterInteractions({
     characterElement: characterImage,
     keyboardTarget: window,
@@ -97,6 +104,11 @@ try {
     diagnosticsBridge: window.dashDiagnostics ?? null,
     roamingController: roaming,
     onSuccessfulPetting: (event) => personalityCoordinator.applyAction(event),
+    onManualActivity: (reason) => {
+      if (reason === "keyboard-sleep") return personalityBehaviourController.requestManualSleep();
+      if ((reason === "character-click" || reason === "keyboard-yawn") && controller.getCurrentState() === "sleep") return personalityBehaviourController.requestManualWake();
+      return personalityBehaviourController.manualActivity(reason);
+    },
     getTimestamp: () => window.dash.getActiveTimestamp()
   });
   contextMenu = createContextMenu({
@@ -106,7 +118,8 @@ try {
     menuElement: contextMenuElement,
     controller,
     desktopBridge: window.dash,
-    onFeed: (event) => personalityCoordinator.applyAction(event),
+    behaviourController: personalityBehaviourController,
+    onFeed: (event) => { personalityBehaviourController.manualActivity("feeding"); return personalityCoordinator.applyAction(event); },
     getTimestamp: () => window.dash.getActiveTimestamp()
   });
 
@@ -121,6 +134,7 @@ try {
 
   // Observable startup state for the Windows smoke test; no renderer API is
   // exposed to the page or to untrusted content.
+  documentRoot.dataset.dashBehaviourStatus = "initialized";
   documentRoot.dataset.dashAnimationStatus = "initialized";
 
   window.addEventListener("pagehide", () => {
@@ -140,6 +154,7 @@ try {
   interactions?.destroy();
   controller?.destroy();
   renderer?.destroy();
+  documentRoot.dataset.dashBehaviourStatus = "failed";
   documentRoot.dataset.dashAnimationStatus = "failed";
   console.error("Dash animation initialization failed:", error);
 }

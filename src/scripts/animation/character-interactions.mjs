@@ -36,7 +36,8 @@ function createCharacterInteractions({
   diagnosticsBridge = null,
   roamingController = null,
   onSuccessfulPetting = null,
-  getTimestamp = null
+  getTimestamp = null,
+  onManualActivity = null
 }) {
   if (!characterElement || typeof characterElement.addEventListener !== "function" ||
       typeof characterElement.removeEventListener !== "function") {
@@ -57,6 +58,7 @@ function createCharacterInteractions({
       )) {
     throw new TypeError("The desktop bridge must provide the window drag lifecycle methods");
   }
+  if (onManualActivity !== null && typeof onManualActivity !== "function") throw new TypeError("onManualActivity must be a function when provided");
   if (onSuccessfulPetting !== null && typeof onSuccessfulPetting !== "function") {
     throw new TypeError("onSuccessfulPetting must be a function when provided");
   }
@@ -113,6 +115,7 @@ function createCharacterInteractions({
       return;
     }
     if (destroyed) return;
+    notifyManualActivity("character-click");
     const state = controller.getCurrentState();
     if (state === "sleep") controller.playOnce("yawn");
     else if (state === "idle") {
@@ -176,6 +179,10 @@ function createCharacterInteractions({
     }
   }
 
+  function notifyManualActivity(reason) {
+    try { onManualActivity?.(reason); } catch { /* A behaviour callback must not break input handling. */ }
+  }
+
   function showPettingResponse() {
     characterElement.classList?.remove("is-petted");
     void characterElement.offsetWidth;
@@ -215,6 +222,7 @@ function createCharacterInteractions({
           state.pathLength >= PETTING_MIN_PATH_LENGTH) {
         state.phase = "completed";
         showPettingResponse();
+        notifyManualActivity("petting");
         if (onSuccessfulPetting) {
           try {
             onSuccessfulPetting(Object.freeze({
@@ -295,6 +303,7 @@ function createCharacterInteractions({
       if (distance < DRAG_THRESHOLD) return;
 
       state.state = "dragging";
+      notifyManualActivity("dragging");
       pauseWalkingAnimation("drag");
       characterElement.classList?.add("is-dragging");
       desktopBridge?.beginWindowDrag();
@@ -342,16 +351,19 @@ function createCharacterInteractions({
 
     switch (typeof event.key === "string" ? event.key.toLowerCase() : "") {
       case "y":
+        notifyManualActivity("keyboard-yawn");
         controller.playOnce("yawn");
         break;
       case "s":
+        notifyManualActivity("keyboard-stretch");
         controller.playOnce("stretch");
         break;
       case "z":
+        notifyManualActivity("keyboard-sleep");
         if (controller.getCurrentState() !== "sleep") controller.playOnce("sleepStretch");
         break;
       case "r":
-        if (controller.getCurrentState() === "walk") roamingController?.reverse();
+        if (controller.getCurrentState() === "walk") { notifyManualActivity("keyboard-reverse"); roamingController?.reverse(); }
         break;
       default:
         break;

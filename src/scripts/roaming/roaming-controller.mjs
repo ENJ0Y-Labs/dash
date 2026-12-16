@@ -27,34 +27,65 @@ function createCharacterRoamingController({
 
   let direction = initialDirection;
   let started = false;
+  let startGeneration = 0;
+  let startPromise = null;
+  const pauseReasons = new Set();
 
   function applyFacing() {
     characterElement.style.setProperty("--dash-facing-scale", String(direction));
   }
 
-  function start() {
+  async function start() {
     if (started) return false;
-    started = true;
+    if (startPromise) return startPromise;
+    const generation = ++startGeneration;
+    const requestedDirection = direction;
     applyFacing();
-    desktopBridge.startRoaming(direction);
-    return true;
+    const pending = Promise.resolve().then(() => desktopBridge.startRoaming(requestedDirection));
+    startPromise = pending;
+    try {
+      const acknowledgement = await pending;
+      if (generation !== startGeneration) return false;
+      if (acknowledgement !== true && acknowledgement?.started !== true) {
+        throw new Error("The main process did not acknowledge roaming startup");
+      }
+      started = true;
+      for (const reason of pauseReasons) desktopBridge.pauseRoaming(reason);
+      return true;
+    } catch (error) {
+      if (generation === startGeneration) {
+        started = false;
+        try { desktopBridge.stopRoaming(); } catch { /* Best-effort rollback. */ }
+      }
+      throw error;
+    } finally {
+      if (generation === startGeneration) startPromise = null;
+    }
   }
 
   function pause(reason = "animation") {
-    if (!started) return false;
+    if (reason !== "animation" && reason !== "hover") return false;
+    if (pauseReasons.has(reason)) return false;
+    pauseReasons.add(reason);
+    if (!started) return true;
     return desktopBridge.pauseRoaming(reason);
   }
 
   function resume(reason = "animation") {
-    if (!started) return false;
+    if (reason !== "animation" && reason !== "hover") return false;
+    if (!pauseReasons.delete(reason)) return false;
+    if (!started) return true;
     return desktopBridge.resumeRoaming(reason);
   }
 
   function stop() {
-    if (!started) return false;
+    const wasActive = started || startPromise !== null;
+    startGeneration += 1;
+    startPromise = null;
     started = false;
-    desktopBridge.stopRoaming();
-    return true;
+    pauseReasons.clear();
+    if (wasActive) desktopBridge.stopRoaming();
+    return wasActive;
   }
 
   function reverse() {

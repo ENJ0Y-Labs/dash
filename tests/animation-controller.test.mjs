@@ -142,6 +142,7 @@ test("all 31 expected PNG files exist, decode as PNGs and retain transparent bac
 test("sleep starts immediately and loops through its four frames", () => {
   const { controller, scheduler, frames } = makeController();
   assert.equal(controller.getCurrentState(), "sleep");
+  assert.equal(controller.isPlayingOneShot(), false);
   assert.equal(frames[0].frame, expectedFrames.sleep[0]);
   for (let i = 0; i < 4; i += 1) scheduler.runNext();
   assert.deepEqual(frames.slice(0, 5).map((item) => item.frame), [
@@ -180,12 +181,15 @@ test("walking loops through all eight frames in filename order", () => {
 test("yawn plays six frames then chains into stretch and idle", () => {
   const { controller, scheduler, frames } = makeController();
   assert.equal(controller.playOnce("yawn"), true);
+  assert.equal(controller.isPlayingOneShot(), true);
   for (let i = 0; i < 6; i += 1) scheduler.runNext();
   assert.equal(controller.getCurrentState(), "wakeStretch");
+  assert.equal(controller.isPlayingOneShot(), true);
   assert.deepEqual(frames.slice(1, 7).map((item) => item.frame), expectedFrames.yawn);
   assert.equal(frames.at(-1).frame, expectedFrames.stretch[0]);
   for (let i = 0; i < 7; i += 1) scheduler.runNext();
   assert.equal(controller.getCurrentState(), "idle");
+  assert.equal(controller.isPlayingOneShot(), false);
   assert.equal(frames.at(-1).frame, expectedFrames.idle[0]);
   assert.equal(scheduler.activeCount, 1);
   controller.destroy();

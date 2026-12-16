@@ -34,8 +34,8 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 - Phase 4.2.3 personality coordinator, scheduler, animation activity synchronization, action integration, and power-aware active clock are complete and integrated through PR #18. See `docs/phase-4.2.3-personality-coordinator.md`.
 - Phase 4.2.4 personality status presentation is complete and integrated through PR #19.
 - Phase 4.2.5 personality runtime integration coverage is complete and integrated through PR #20. It adds tests and Windows CI coverage only; see `docs/phase-4.2.5-runtime-integration.md`.
-- Phase 4.3 personality-driven behaviour is in planning. Implementation has not been approved and must not begin without explicit approval.
-- Phase 5 persistence, packaging, and release work require separate approval.
+- Phase 4.3 autonomous personality behaviour is implemented and automated verification is complete in PR #23. Do not begin Phase 5 until Phase Four is integrated and verified.
+- Phase 5 persistence is the next roadmap phase; prepare a separate proposal only after Phase Four is integrated. Do not implement it as part of Phase Four. Packaging and release work remain separate roadmap phases.
 
 ## Interaction constraints
 - Ordinary left-button dragging retains the six-CSS-pixel Euclidean threshold.
