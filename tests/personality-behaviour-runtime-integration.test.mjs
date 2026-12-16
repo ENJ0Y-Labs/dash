@@ -64,11 +64,12 @@ test("runtime integration: autonomous walking starts at exactly 180,000 ms of el
   h.advance(179_999); assert.equal(h.animation.state, "idle");
   h.advance(1); assert.equal(h.animation.state, "walk");
 });
-test("runtime integration: ordinary autonomous walking respects the exact 60,000 ms minimum", async () => {
+test("runtime integration: ordinary autonomous walking stops at the exact 60,000 ms minimum after a stop condition", async () => {
   const h = makeHarness({ state: "walk" }); h.controller.start();
   h.controller.handleAnimationStateChange("walk"); await flush();
+  h.advance(10_000);
   h.coordinator.update({ hunger: 70 });
-  h.advance(59_999); assert.equal(h.animation.state, "walk");
+  h.advance(49_999); assert.equal(h.animation.state, "walk");
   h.advance(1); assert.equal(h.animation.state, "idle");
 });
 test("runtime integration: critical rest interrupts walking before the ordinary minimum", async () => {

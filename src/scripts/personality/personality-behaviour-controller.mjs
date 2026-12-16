@@ -18,10 +18,15 @@ function createPersonalityBehaviourController({ coordinator, animationController
   function scheduleAt(deadline) {
     if (destroyed || suspended) return;
     cancelDeadline();
-    const delay = Math.max(0, deadline - timestamp()), scheduledGeneration = generation;
+    let now;
+    try { now = timestamp(); } catch (error) { report(error); return; }
+    const delay = Math.max(0, deadline - now), scheduledGeneration = generation;
     timerId = scheduler.setTimeout(() => { if (destroyed || suspended || scheduledGeneration !== generation) return; timerId = null; evaluate(); }, delay);
   }
-  function schedulePoll(delay = config.decisionPollMs) { if (!destroyed && !suspended) scheduleAt(timestamp() + delay); }
+  function schedulePoll(delay = config.decisionPollMs) {
+    if (destroyed || suspended) return;
+    try { scheduleAt(timestamp() + delay); } catch (error) { report(error); }
+  }
   function stopRoaming() { roamingStartGeneration += 1; try { roamingController.stop(); } catch (error) { report(error); } walkingStartedAt = null; }
   async function startRoamingForWalk(isAutonomous) {
     const requestGeneration = ++roamingStartGeneration;
@@ -44,7 +49,8 @@ function createPersonalityBehaviourController({ coordinator, animationController
     if (destroyed) return;
     if (state === "walk") { const autonomous = pendingAutonomousStart; void startRoamingForWalk(autonomous); return; }
     if (state === "idle") {
-      stopRoaming(); idleSince = timestamp();
+      stopRoaming();
+      try { idleSince = timestamp(); } catch (error) { idleSince = null; report(error); schedulePoll(); }
       if (pendingWakeOwnershipClear) { sleepOwnership = null; pendingWakeOwnershipClear = false; }
       evaluate(); return;
     }
@@ -64,8 +70,9 @@ function createPersonalityBehaviourController({ coordinator, animationController
   }
   function requestManualSleep() {
     if (destroyed) return false;
+    beginManualOverride();
     if (animationController.isPlayingOneShot()) return false;
-    beginManualOverride(); sleepOwnership = "manual";
+    sleepOwnership = "manual";
     if (animationController.getCurrentState() === "sleep") return true;
     return animationController.playOnce("sleepStretch");
   }
@@ -104,9 +111,14 @@ function createPersonalityBehaviourController({ coordinator, animationController
       return started;
     }
     if (stateName === "walk") {
-      if (decision.shouldStopWalking && walkingStartedAt !== null && now - walkingStartedAt >= config.minimumWalkingMs) { animationController.requestState("idle"); return true; }
+      if (decision.shouldStopWalking) {
+        if (walkingStartedAt === null) schedulePoll(config.oneShotPollMs);
+        else if (now >= walkingStartedAt + config.minimumWalkingMs) animationController.requestState("idle");
+        else scheduleAt(walkingStartedAt + config.minimumWalkingMs);
+        return false;
+      }
       if (walkingStartedAt === null) schedulePoll(config.oneShotPollMs);
-      else scheduleAt(Math.max(now + config.decisionPollMs, walkingStartedAt + config.minimumWalkingMs));
+      else schedulePoll();
       return false;
     }
     if (stateName === "idle") {
@@ -127,12 +139,22 @@ function createPersonalityBehaviourController({ coordinator, animationController
     if (animationController.getCurrentState() === "idle" && idleSince === null) idleSince = timestamp();
     evaluate(); return true;
   }
-  function suspend() { if (destroyed || suspended) return false; suspended = true; cancelDeadline(); roamingStartGeneration += 1; return true; }
+  function suspend() {
+    if (destroyed || suspended) return false;
+    suspended = true; cancelDeadline(); roamingStartGeneration += 1;
+    try { roamingController.pause("animation"); } catch (error) { report(error); }
+    return true;
+  }
   function resume() {
     if (destroyed || !suspended) return false;
-    suspended = false; const now = timestamp();
+    let now;
+    try { now = timestamp(); } catch (error) { report(error); return false; }
+    suspended = false;
     if (animationController.getCurrentState() === "idle" && idleSince === null) idleSince = now;
-    if (animationController.getCurrentState() === "walk" && walkingStartedAt === null) walkingStartedAt = now;
+    if (animationController.getCurrentState() === "walk") {
+      if (walkingStartedAt === null) walkingStartedAt = now;
+      try { roamingController.resume("animation"); } catch (error) { report(error); }
+    }
     evaluate(); return true;
   }
   function destroy() {
