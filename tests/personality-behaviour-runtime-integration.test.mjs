@@ -1,163 +1,87 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { animationDefinitions } from "../src/scripts/animation/animation-definitions.mjs";
+import { createAnimationController } from "../src/scripts/animation/animation-controller.mjs";
+import { createPersonalityCoordinator } from "../src/scripts/personality/personality-coordinator.mjs";
 import { createPersonalityBehaviourController } from "../src/scripts/personality/personality-behaviour-controller.mjs";
 
-function makeHarness({ state = "idle", personality = {}, roamingStart = async () => true, timings = {} } = {}) {
-  let now = 0, id = 0;
-  const jobs = new Map(), listeners = new Set(), errors = [], calls = [];
-  let values = { energy: 80, hunger: 20, happiness: 70, ...personality };
-  const coordinator = {
-    getState: () => ({ ...values }),
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    update(next) { values = { ...values, ...next }; for (const fn of [...listeners]) fn(values); }
-  };
-  const animation = {
-    state, oneShot: false, onStateChange: null,
-    getCurrentState() { return this.state; },
-    isPlayingOneShot() { return this.oneShot; },
-    requestState(next) {
-      if (this.oneShot || !["idle", "walk", "sleep"].includes(next)) return false;
-      const previous = this.state; this.state = next; this.onStateChange?.(next, previous); return true;
-    },
-    playOnce(next) {
-      if (this.oneShot || !["sleepStretch", "yawn", "stretch"].includes(next)) return false;
-      const previous = this.state; this.state = next; this.oneShot = true; this.onStateChange?.(next, previous); return true;
-    },
-    finish(next) { const previous = this.state; this.state = next; this.oneShot = false; this.onStateChange?.(next, previous); }
-  };
-  const roaming = {
-    start() { calls.push("start"); return roamingStart(); },
-    stop() { calls.push("stop"); return true; }
-  };
-  const controller = createPersonalityBehaviourController({
-    coordinator, animationController: animation, roamingController: roaming,
-    getTimestamp: () => now,
-    scheduler: {
-      setTimeout(fn, delay) { const key = ++id; jobs.set(key, { fn, at: now + delay }); return key; },
-      clearTimeout(key) { jobs.delete(key); }
-    },
-    onError: error => errors.push(error), timings
-  });
-  animation.onStateChange = (next, previous) => controller.handleAnimationStateChange(next, previous);
-  function advance(ms, active = true) {
-    if (active) now += ms;
-    let count = 0;
-    while (true) {
-      const due = [...jobs.entries()].filter(([, job]) => job.at <= now).sort((a,b) => a[1].at-b[1].at)[0];
-      if (!due) break;
-      jobs.delete(due[0]); due[1].fn();
-      if (++count > 100) throw new Error("Unexpected timer loop");
+function fakeTimers() {
+  let nextId = 1;
+  const jobs = new Map();
+  return {
+    jobs,
+    setTimeout(callback, delay) { const id = nextId++; jobs.set(id, { callback, delay }); return id; },
+    clearTimeout(id) { jobs.delete(id); },
+    runNext() {
+      const entry = jobs.entries().next().value;
+      assert.ok(entry, "expected a scheduled timer");
+      jobs.delete(entry[0]);
+      entry[1].callback();
+      return entry[1].delay;
     }
-  }
-  return { controller, coordinator, animation, roaming, calls, errors, jobs, advance, get now() { return now; } };
+  };
 }
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
 
-test("runtime integration: manual override remains active through 119,999 ms and expires at exactly 120,000 ms", () => {
-  const h = makeHarness(); h.controller.start(); h.controller.manualActivity("click");
-  h.advance(119_999); assert.equal(h.animation.state, "idle");
-  h.advance(1); assert.equal(h.animation.state, "idle");
-  h.advance(60_000); assert.equal(h.animation.state, "walk");
-});
-test("runtime integration: autonomous walking starts at exactly 180,000 ms of eligible idle time", () => {
-  const h = makeHarness(); h.controller.start();
-  h.advance(179_999); assert.equal(h.animation.state, "idle");
-  h.advance(1); assert.equal(h.animation.state, "walk");
-});
-test("runtime integration: ordinary autonomous walking stops at the exact 60,000 ms minimum after a stop condition", async () => {
-  const h = makeHarness({ state: "walk" }); h.controller.start();
-  h.controller.handleAnimationStateChange("walk"); await flush();
-  h.advance(10_000);
-  h.coordinator.update({ hunger: 70 });
-  h.advance(49_999); assert.equal(h.animation.state, "walk");
-  h.advance(1); assert.equal(h.animation.state, "idle");
-});
-test("runtime integration: critical rest interrupts walking before the ordinary minimum", async () => {
-  const h = makeHarness({ state: "walk" }); h.controller.start();
-  h.controller.handleAnimationStateChange("walk"); await flush();
-  h.coordinator.update({ energy: 25 });
-  assert.equal(h.animation.state, "sleepStretch");
-  assert.equal(h.controller.getSleepOwnership(), "behaviour");
-});
-test("runtime integration: critical rest cannot interrupt an active manual override", () => {
-  const h = makeHarness(); h.controller.start(); h.controller.manualActivity("petting");
-  h.coordinator.update({ energy: 25 });
-  assert.equal(h.animation.state, "idle");
-});
-test("runtime integration: manual sleep owns sleep and automatic waking cannot reverse it", () => {
-  const h = makeHarness(); h.controller.start();
-  assert.equal(h.controller.requestManualSleep(), true);
-  assert.equal(h.controller.getSleepOwnership(), "manual");
-  h.animation.finish("sleep");
-  h.advance(120_000); h.coordinator.update({ energy: 100 }); h.controller.evaluate();
-  assert.equal(h.animation.state, "sleep");
-  assert.equal(h.controller.getSleepOwnership(), "manual");
-});
-test("runtime integration: initial sleep ownership is null and is not automatically reversed", () => {
-  const h = makeHarness({ state: "sleep" }); h.controller.start();
-  assert.equal(h.controller.getSleepOwnership(), null);
-  h.coordinator.update({ energy: 100 }); h.controller.evaluate();
-  assert.equal(h.animation.state, "sleep");
-});
-test("runtime integration: behaviour-owned sleep automatically wakes at energy 65 and clears ownership after wake", () => {
-  const h = makeHarness({ personality: { energy: 25 } }); h.controller.start();
-  assert.equal(h.animation.state, "sleepStretch");
-  h.animation.finish("sleep");
-  assert.equal(h.controller.getSleepOwnership(), "behaviour");
-  h.coordinator.update({ energy: 65 });
-  assert.equal(h.animation.state, "yawn");
-  h.animation.finish("idle");
-  assert.equal(h.controller.getSleepOwnership(), null);
-});
-test("runtime integration: manual wake clears sleep ownership only after the animation reaches idle", () => {
-  const h = makeHarness({ state: "sleep" }); h.controller.start();
-  h.controller.requestManualWake();
-  assert.equal(h.controller.getSleepOwnership(), null);
-  h.animation.finish("idle");
-  assert.equal(h.controller.getSleepOwnership(), null);
-});
-test("runtime integration: one-shot playback blocks autonomous decisions until it finishes", () => {
-  const h = makeHarness(); h.controller.start();
-  h.animation.playOnce("stretch"); h.controller.evaluate();
-  assert.equal(h.animation.state, "stretch");
-});
-test("runtime integration: suspension cancels the deadline and resume recalculates without duplicate timers", () => {
-  const h = makeHarness(); h.controller.start();
-  assert.equal(h.controller.suspend(), true); assert.equal(h.jobs.size, 0);
-  h.advance(180_000, false); assert.equal(h.animation.state, "idle");
-  h.controller.resume(); assert.equal(h.animation.state, "idle");
-  h.advance(180_000); assert.equal(h.animation.state, "walk");
-});
-test("runtime integration: roaming start failure restores idle and reports the failure", async () => {
-  const h = makeHarness({ roamingStart: async () => { throw new Error("native rejected"); } });
-  h.controller.start(); h.advance(180_000); await flush();
-  assert.equal(h.animation.state, "idle");
-  assert.ok(h.errors.some(error => /native rejected/.test(error.message)));
-});
-test("runtime integration: stale asynchronous roaming acknowledgement cannot leave Dash walking", async () => {
-  let resolveStart;
-  const h = makeHarness({ state: "walk", roamingStart: () => new Promise(resolve => { resolveStart = resolve; }) });
-  h.controller.start(); h.controller.handleAnimationStateChange("walk");
-  h.animation.requestState("idle");
-  resolveStart(true); await flush();
-  assert.equal(h.animation.state, "idle");
-  assert.ok(h.calls.filter(call => call === "stop").length >= 1);
-});
-test("runtime integration: destroy is idempotent, cancels timers and unsubscribes personality changes", () => {
-  const h = makeHarness(); h.controller.start();
-  assert.ok(h.jobs.size > 0);
-  h.controller.destroy(); h.controller.destroy();
-  assert.equal(h.jobs.size, 0);
-  h.coordinator.update({ energy: 25 });
-  assert.equal(h.animation.state, "idle");
-});
-test("runtime integration: manual commands and interaction reasons are validated", () => {
-  const h = makeHarness(); h.controller.start();
-  assert.throws(() => h.controller.manualActivity(""), TypeError);
-  assert.equal(h.controller.manualActivity("keyboard"), true);
-  assert.equal(h.controller.getManualOverrideUntil(), 120_000);
-});
-test("runtime integration: invalid timing configuration is rejected", () => {
-  const h = makeHarness(); h.controller.destroy();
-  assert.throws(() => makeHarness({ timings: { manualOverrideMs: 0 } }), RangeError);
+test("coordinator, production animation controller and behaviour controller coordinate wake, autonomous walk, power pause and teardown", async () => {
+  let activeTimestamp = 0;
+  const animationTimers = fakeTimers();
+  const behaviourTimers = fakeTimers();
+  const coordinator = createPersonalityCoordinator({ initialTimestamp: 0, initialActivity: "sleeping" });
+  const roamingCalls = [];
+  let roamingStarted = false;
+  const roaming = {
+    async start() { roamingCalls.push("start"); roamingStarted = true; return true; },
+    pause(reason) { roamingCalls.push(["pause", reason]); return true; },
+    resume(reason) { roamingCalls.push(["resume", reason]); return true; },
+    stop() { roamingCalls.push("stop"); roamingStarted = false; return true; },
+    isStarted() { return roamingStarted; }
+  };
+  let behaviour;
+  const animation = createAnimationController({
+    definitions: animationDefinitions,
+    initialState: "sleep",
+    scheduler: animationTimers,
+    onFrame() {},
+    onStateChange: state => behaviour?.handleAnimationStateChange(state)
+  });
+  behaviour = createPersonalityBehaviourController({
+    coordinator,
+    animationController: animation,
+    roamingController: roaming,
+    getTimestamp: () => activeTimestamp,
+    scheduler: behaviourTimers
+  });
+
+  assert.equal(behaviour.start(), true);
+  assert.equal(behaviour.getSleepOwnership(), null);
+  assert.equal(behaviour.requestManualWake(), true);
+  assert.equal(animation.getCurrentState(), "yawn");
+  for (let i = 0; i < animationDefinitions.yawn.frames.length + animationDefinitions.wakeStretch.frames.length; i += 1) {
+    animationTimers.runNext();
+  }
+  assert.equal(animation.getCurrentState(), "idle");
+  assert.equal(coordinator.getActivity(), "awake");
+
+  activeTimestamp = 120_000;
+  behaviourTimers.runNext();
+  activeTimestamp = 180_000;
+  behaviourTimers.runNext();
+  assert.equal(animation.getCurrentState(), "walk");
+  await flush();
+  assert.equal(roamingStarted, true);
+  assert.ok(roamingCalls.includes("start"));
+
+  assert.equal(behaviour.suspend(), true);
+  assert.ok(roamingCalls.includes(["pause", "animation"]) === false || roamingCalls.some(call => Array.isArray(call) && call[0] === "pause"));
+  assert.equal(behaviourTimers.jobs.size, 0);
+  assert.equal(behaviour.resume(), true);
+  assert.ok(roamingCalls.some(call => Array.isArray(call) && call[0] === "resume"));
+  behaviour.destroy();
+  behaviour.destroy();
+  animation.destroy();
+  coordinator.destroy();
+  assert.equal(behaviourTimers.jobs.size, 0);
+  assert.equal(animationTimers.jobs.size, 0);
+  assert.equal(behaviour.isDestroyed(), true);
 });

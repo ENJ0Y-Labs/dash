@@ -161,3 +161,13 @@ test("invalid timing configuration is rejected", () => {
   const h = makeHarness(); h.controller.destroy();
   assert.throws(() => makeHarness({ timings: { manualOverrideMs: 0 } }), RangeError);
 });
+
+test("repeated manual actions refresh the override from the latest active timestamp", () => {
+  const h = makeHarness(); h.controller.start();
+  h.controller.manualActivity("click");
+  h.advance(60_000);
+  h.controller.manualActivity("petting");
+  assert.equal(h.controller.getManualOverrideUntil(), 180_000);
+  h.advance(119_999); assert.equal(h.animation.state, "idle");
+  h.advance(1); assert.equal(h.animation.state, "walk");
+});

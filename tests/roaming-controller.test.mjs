@@ -85,3 +85,27 @@ test("stopping during an in-flight start discards its stale acknowledgement", as
   assert.equal(controller.isStarted(), false);
   assert.deepEqual(calls, ["stop"]);
 });
+
+test("pause reasons recorded during startup are applied after native acknowledgement", async () => {
+  let resolveStart;
+  const calls = [];
+  const controller = createCharacterRoamingController({
+    characterElement: { style: { setProperty() {} } },
+    desktopBridge: {
+      startRoaming: () => new Promise(resolve => { resolveStart = resolve; }),
+      stopRoaming: () => calls.push("stop"),
+      setRoamingDirection() {},
+      pauseRoaming: reason => { calls.push(["pause", reason]); return true; },
+      resumeRoaming: reason => { calls.push(["resume", reason]); return true; }
+    }
+  });
+  const pending = controller.start();
+  await Promise.resolve();
+  assert.equal(controller.pause("hover"), true);
+  resolveStart(true);
+  assert.equal(await pending, true);
+  assert.deepEqual(calls, [["pause", "hover"]]);
+  assert.equal(controller.resume("hover"), true);
+  assert.deepEqual(calls, [["pause", "hover"], ["resume", "hover"]]);
+  controller.stop();
+});
