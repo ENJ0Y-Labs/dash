@@ -27,17 +27,38 @@ function createCharacterRoamingController({
 
   let direction = initialDirection;
   let started = false;
+  let startGeneration = 0;
+  let startPromise = null;
 
   function applyFacing() {
     characterElement.style.setProperty("--dash-facing-scale", String(direction));
   }
 
-  function start() {
-    if (started) return false;
-    started = true;
+  async function start() {
+    if (started) return true;
+    if (startPromise) return startPromise;
+    const generation = ++startGeneration;
+    const requestedDirection = direction;
     applyFacing();
-    desktopBridge.startRoaming(direction);
-    return true;
+    const pending = Promise.resolve().then(() => desktopBridge.startRoaming(requestedDirection));
+    startPromise = pending;
+    try {
+      const acknowledgement = await pending;
+      if (generation !== startGeneration) return false;
+      if (acknowledgement !== true && acknowledgement?.started !== true) {
+        throw new Error("The main process did not acknowledge roaming startup");
+      }
+      started = true;
+      return true;
+    } catch (error) {
+      if (generation === startGeneration) {
+        started = false;
+        try { desktopBridge.stopRoaming(); } catch { /* Best-effort rollback. */ }
+      }
+      throw error;
+    } finally {
+      if (generation === startGeneration) startPromise = null;
+    }
   }
 
   function pause(reason = "animation") {
@@ -51,7 +72,10 @@ function createCharacterRoamingController({
   }
 
   function stop() {
-    if (!started) return false;
+    const wasActive = started || startPromise !== null;
+    if (!wasActive) return false;
+    startGeneration += 1;
+    startPromise = null;
     started = false;
     desktopBridge.stopRoaming();
     return true;

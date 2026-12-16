@@ -187,6 +187,7 @@ function createAnimationController({
     requestState,
     playOnce,
     getCurrentState: () => currentState,
+    isPlayingOneShot: () => playingOneShot,
     pause,
     resume,
     destroy
