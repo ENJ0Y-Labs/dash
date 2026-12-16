@@ -152,8 +152,16 @@ function createPersonalityBehaviourController({ coordinator, animationController
     suspended = false;
     if (animationController.getCurrentState() === "idle" && idleSince === null) idleSince = now;
     if (animationController.getCurrentState() === "walk") {
-      if (walkingStartedAt === null) walkingStartedAt = now;
-      try { roamingController.resume("animation"); } catch (error) { report(error); }
+      const roamingIsStarted = typeof roamingController.isStarted === "function"
+        ? roamingController.isStarted()
+        : true;
+      if (roamingIsStarted) {
+        if (walkingStartedAt === null) walkingStartedAt = now;
+        try { roamingController.resume("animation"); } catch (error) { report(error); }
+      } else {
+        walkingStartedAt = null;
+        void startRoamingForWalk(false);
+      }
     }
     evaluate(); return true;
   }
