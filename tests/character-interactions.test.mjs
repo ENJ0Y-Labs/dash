@@ -321,18 +321,32 @@ test("pointer exit cannot resume walking while dragging remains an active pause 
 test("interaction listeners are removed when the page is destroyed", () => {
   const state = setup();
   assert.equal(state.characterElement.listenerCount("click"), 1);
+  assert.equal(state.characterElement.listenerCount("wheel"), 1);
   assert.equal(state.characterElement.listenerCount("pointerenter"), 1);
   assert.equal(state.characterElement.listenerCount("pointerleave"), 1);
   assert.equal(state.keyboardTarget.listenerCount("keydown"), 1);
   state.interactions.destroy();
   state.interactions.destroy();
   assert.equal(state.characterElement.listenerCount("click"), 0);
+  assert.equal(state.characterElement.listenerCount("wheel"), 0);
   assert.equal(state.characterElement.listenerCount("pointerenter"), 0);
   assert.equal(state.characterElement.listenerCount("pointerleave"), 0);
   assert.equal(state.keyboardTarget.listenerCount("keydown"), 0);
   state.controller.destroy();
 });
 
+
+function wheelEvent(overrides = {}) {
+  return {
+    deltaX: 0,
+    deltaY: 0,
+    deltaMode: 0,
+    ctrlKey: false,
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+    ...overrides
+  };
+}
 
 function pointerEvent(type, overrides = {}) {
   return {
@@ -370,100 +384,88 @@ test("ordinary dragging retains the six-pixel threshold and native bridge lifecy
   state.controller.destroy();
 });
 
-test("Shift plus left mouse back-and-forth stroke triggers only the CSS petting response", () => {
+test("mouse wheel back-and-forth over Dash triggers petting without dragging", () => {
   const calls = [];
+  const events = [];
   const state = setup({
     desktopBridge: {
       beginWindowDrag() { calls.push("begin"); },
       moveWindowDrag() { calls.push("move"); },
       endWindowDrag() { calls.push("end"); }
-    }
+    },
+    onSuccessfulPetting: event => events.push(event),
+    getTimestamp: () => 321
   });
-  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16, shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 36, shiftKey: true }));
+
+  const outward = wheelEvent({ deltaY: 100 });
+  const reversal = wheelEvent({ deltaY: -100 });
+  state.characterElement.dispatch("wheel", outward);
   assert.equal(state.characterElement.classList.contains("is-petted"), false);
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 14, shiftKey: true }));
+  state.characterElement.dispatch("wheel", reversal);
+
   assert.equal(state.characterElement.classList.contains("is-petted"), true);
   assert.deepEqual(calls, []);
-  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 14, shiftKey: true }));
-  state.characterElement.dispatch("click", { shiftKey: false });
-  assert.equal(state.controller.getCurrentState(), "sleep");
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "successful-petting");
+  assert.equal(events[0].timestamp, 321);
+  assert.equal(outward.defaultPrevented, true);
+  assert.equal(reversal.defaultPrevented, true);
+
   state.characterElement.dispatch("animationend", { animationName: "dash-pet-response" });
   assert.equal(state.characterElement.classList.contains("is-petted"), false);
   state.interactions.destroy();
   state.controller.destroy();
 });
-
-test("a short Shift stroke is cancelled without petting, dragging or click-to-yawn", () => {
-  const calls = [];
+test("a one-direction wheel gesture does not count as petting", () => {
+  const events = [];
   const state = setup({
-    desktopBridge: {
-      beginWindowDrag() { calls.push("begin"); },
-      moveWindowDrag() { calls.push("move"); },
-      endWindowDrag() { calls.push("end"); }
-    }
+    onSuccessfulPetting: event => events.push(event),
+    getTimestamp: () => 500
   });
-  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 14, shiftKey: true }));
-  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 14, shiftKey: true }));
-  state.characterElement.dispatch("click", { shiftKey: false });
-  assert.equal(state.controller.getCurrentState(), "sleep");
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: 24 }));
+  assert.deepEqual(events, []);
   assert.equal(state.characterElement.classList.contains("is-petted"), false);
-  assert.deepEqual(calls, []);
   state.interactions.destroy();
   state.controller.destroy();
 });
-
-test("releasing Shift during a petting stroke cancels it without falling back to dragging", () => {
-  const calls = [];
+test("touchpad-style horizontal two-finger scrolling can pet Dash", () => {
+  const events = [];
   const state = setup({
-    desktopBridge: {
-      beginWindowDrag() { calls.push("begin"); },
-      moveWindowDrag() { calls.push("move"); },
-      endWindowDrag() { calls.push("end"); }
-    }
+    onSuccessfulPetting: event => events.push(event),
+    getTimestamp: () => 750
   });
-  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 30, shiftKey: false }));
-  state.characterElement.dispatch("pointerup", pointerEvent("pointerup", { clientX: 30, shiftKey: false }));
-  state.characterElement.dispatch("click", { shiftKey: false });
-  assert.equal(state.controller.getCurrentState(), "sleep");
-  assert.equal(state.characterElement.classList.contains("is-petted"), false);
-  assert.deepEqual(calls, []);
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaX: 24, deltaY: 2 }));
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaX: -16, deltaY: 1 }));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].timestamp, 750);
   state.interactions.destroy();
   state.controller.destroy();
 });
-
-test("pointer cancellation and lost capture clear an unfinished petting gesture", () => {
-  const state = setup();
-  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16, shiftKey: true }));
-  state.characterElement.dispatch("pointercancel", pointerEvent("pointercancel"));
-  assert.equal(state.characterElement.classList.contains("is-petted"), false);
-
-  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
-  state.characterElement.dispatch("lostpointercapture", pointerEvent("lostpointercapture"));
-  assert.equal(state.characterElement.classList.contains("is-petted"), false);
+test("control-wheel gestures are ignored so browser zoom is not treated as petting", () => {
+  const events = [];
+  const state = setup({
+    onSuccessfulPetting: event => events.push(event),
+    getTimestamp: () => 900
+  });
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: 100, ctrlKey: true }));
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: -100, ctrlKey: true }));
+  assert.deepEqual(events, []);
   state.interactions.destroy();
   state.controller.destroy();
 });
-
-test("renderer teardown releases pointer capture and removes petting listeners and styles", () => {
+test("renderer teardown removes wheel petting listener and clears its visual response", () => {
   const state = setup();
-  state.characterElement.dispatch("pointerdown", pointerEvent("pointerdown", { shiftKey: true }));
-  state.characterElement.dispatch("pointermove", pointerEvent("pointermove", { clientX: 16, shiftKey: true }));
-  state.characterElement.classes.add("is-petted");
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: 24 }));
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: -16 }));
+  assert.equal(state.characterElement.classList.contains("is-petted"), true);
+  assert.equal(state.characterElement.listenerCount("wheel"), 1);
   state.interactions.destroy();
-  assert.equal(state.characterElement.releasedPointers.has(1), true);
   assert.equal(state.characterElement.classList.contains("is-petted"), false);
+  assert.equal(state.characterElement.listenerCount("wheel"), 0);
   assert.equal(state.characterElement.listenerCount("animationend"), 0);
   assert.equal(state.characterElement.listenerCount("pointermove"), 0);
-  assert.equal(state.characterElement.listenerCount("click"), 0);
   state.controller.destroy();
 });
-
-
 test("successful petting emits one timestamped action when the existing gesture completes", () => {
   const events = [];
   let timestampCalls = 0;
