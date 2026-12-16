@@ -4,6 +4,7 @@ import { animationDefinitions } from "../src/scripts/animation/animation-definit
 import { createAnimationController } from "../src/scripts/animation/animation-controller.mjs";
 import { createPersonalityCoordinator } from "../src/scripts/personality/personality-coordinator.mjs";
 import { createPersonalityBehaviourController } from "../src/scripts/personality/personality-behaviour-controller.mjs";
+import { getPersonalityActivityForAnimationState } from "../src/scripts/animation/personality-activity.mjs";
 
 function fakeTimers() {
   let nextId = 1;
@@ -43,7 +44,11 @@ test("coordinator, production animation controller and behaviour controller coor
     initialState: "sleep",
     scheduler: animationTimers,
     onFrame() {},
-    onStateChange: state => behaviour?.handleAnimationStateChange(state)
+    onStateChange: state => {
+      const activity = getPersonalityActivityForAnimationState(state);
+      if (activity !== null && activity !== coordinator.getActivity()) coordinator.setActivity(activity, activeTimestamp);
+      behaviour?.handleAnimationStateChange(state);
+    }
   });
   behaviour = createPersonalityBehaviourController({
     coordinator,
@@ -73,7 +78,7 @@ test("coordinator, production animation controller and behaviour controller coor
   assert.ok(roamingCalls.includes("start"));
 
   assert.equal(behaviour.suspend(), true);
-  assert.ok(roamingCalls.includes(["pause", "animation"]) === false || roamingCalls.some(call => Array.isArray(call) && call[0] === "pause"));
+  assert.ok(roamingCalls.some(call => Array.isArray(call) && call[0] === "pause" && call[1] === "animation"));
   assert.equal(behaviourTimers.jobs.size, 0);
   assert.equal(behaviour.resume(), true);
   assert.ok(roamingCalls.some(call => Array.isArray(call) && call[0] === "resume"));
