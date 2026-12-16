@@ -10,5 +10,6 @@ Project documentation and original design references live here.
 - [Phase 4.2.3: Personality coordinator](phase-4.2.3-personality-coordinator.md)
 - [Phase 4.2.5: Personality runtime integration](phase-4.2.5-runtime-integration.md)
 - [Phase 4.3: Autonomous personality behaviour](phase-4.3-personality-driven-behaviour.md)
+- [Phase 5: Persistence proposal](phase-5-persistence-proposal.md)
 
 Phase 4.3 implementation and automated verification are complete; see the Phase 4.3 record and PR #23.
