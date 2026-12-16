@@ -65,12 +65,19 @@ test("autonomous walking starts at exactly 180,000 ms of eligible idle time", ()
   h.advance(1); assert.equal(h.animation.state, "walk");
 });
 test("ordinary autonomous walking stops at the exact 60,000 ms minimum after a stop condition", async () => {
-  const h = makeHarness({ state: "walk" }); h.controller.start();
-  h.controller.handleAnimationStateChange("walk"); await flush();
+  const h = makeHarness(); h.controller.start();
+  h.advance(180_000); await flush();
+  assert.equal(h.animation.state, "walk");
   h.advance(10_000);
   h.coordinator.update({ hunger: 70 });
   h.advance(49_999); assert.equal(h.animation.state, "walk");
   h.advance(1); assert.equal(h.animation.state, "idle");
+});
+test("manual walking is not stopped by autonomous stop thresholds", () => {
+  const h = makeHarness({ state: "walk" }); h.controller.start();
+  h.controller.handleAnimationStateChange("walk");
+  h.coordinator.update({ hunger: 70, energy: 35 });
+  assert.equal(h.animation.state, "walk");
 });
 test("critical rest interrupts walking before the ordinary minimum", async () => {
   const h = makeHarness({ state: "walk" }); h.controller.start();

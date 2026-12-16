@@ -12,6 +12,7 @@ function createPersonalityBehaviourController({ coordinator, animationController
   let destroyed = false, suspended = false, timerId = null, generation = 0, unsubscribe = null;
   let sleepOwnership = null, overrideUntil = 0, idleSince = null, walkingStartedAt = null;
   let pendingAutonomousStart = false, pendingWakeOwnershipClear = false, roamingStartGeneration = 0;
+  let walkingIsAutonomous = false;
   function report(error) { try { onError?.(error); } catch { /* Isolate error reporting. */ } }
   function timestamp() { const value = getTimestamp(); if (!Number.isFinite(value) || value < 0) throw new RangeError("Invalid active monotonic timestamp"); return value; }
   function cancelDeadline() { generation += 1; if (timerId !== null) scheduler.clearTimeout(timerId); timerId = null; }
@@ -27,7 +28,12 @@ function createPersonalityBehaviourController({ coordinator, animationController
     if (destroyed || suspended) return;
     try { scheduleAt(timestamp() + delay); } catch (error) { report(error); }
   }
-  function stopRoaming() { roamingStartGeneration += 1; try { roamingController.stop(); } catch (error) { report(error); } walkingStartedAt = null; }
+  function stopRoaming() {
+    roamingStartGeneration += 1;
+    try { roamingController.stop(); } catch (error) { report(error); }
+    walkingStartedAt = null;
+    walkingIsAutonomous = false;
+  }
   async function startRoamingForWalk(isAutonomous) {
     const requestGeneration = ++roamingStartGeneration;
     try {
@@ -47,7 +53,12 @@ function createPersonalityBehaviourController({ coordinator, animationController
   }
   function handleAnimationStateChange(state) {
     if (destroyed) return;
-    if (state === "walk") { const autonomous = pendingAutonomousStart; void startRoamingForWalk(autonomous); return; }
+    if (state === "walk") {
+      const autonomous = pendingAutonomousStart;
+      walkingIsAutonomous = autonomous;
+      void startRoamingForWalk(autonomous);
+      return;
+    }
     if (state === "idle") {
       stopRoaming();
       try { idleSince = timestamp(); } catch (error) { idleSince = null; report(error); schedulePoll(); }
@@ -93,7 +104,7 @@ function createPersonalityBehaviourController({ coordinator, animationController
     const stateName = animationController.getCurrentState();
     if (animationController.isPlayingOneShot()) { schedulePoll(config.oneShotPollMs); return false; }
     let decision;
-    try { decision = evaluatePersonalityBehaviour(coordinator.getState(), { isAutonomousWalking: stateName === "walk" }); }
+    try { decision = evaluatePersonalityBehaviour(coordinator.getState(), { isAutonomousWalking: walkingIsAutonomous }); }
     catch (error) { report(error); schedulePoll(); return false; }
     if (stateName === "sleep") {
       if (sleepOwnership === "behaviour" && decision.canWake) {
@@ -111,6 +122,7 @@ function createPersonalityBehaviourController({ coordinator, animationController
       return started;
     }
     if (stateName === "walk") {
+      if (!walkingIsAutonomous) return false;
       if (decision.shouldStopWalking) {
         if (walkingStartedAt === null) schedulePoll(config.oneShotPollMs);
         else if (now >= walkingStartedAt + config.minimumWalkingMs) animationController.requestState("idle");
