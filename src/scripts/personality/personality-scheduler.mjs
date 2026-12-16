@@ -46,7 +46,18 @@ function createPersonalityScheduler({
   }
   function resume() {
     if (destroyed || !suspended) return false;
-    try { coordinator.rebaseTimestamp(getTimestamp()); }
+    let timestamp;
+    try {
+      timestamp = getTimestamp();
+    } catch {
+      try {
+        timestamp = getTimestamp();
+      } catch (error) {
+        reportError(error);
+        return false;
+      }
+    }
+    try { coordinator.rebaseTimestamp(timestamp); }
     catch (error) { reportError(error); return false; }
     suspended = false;
     return start();
