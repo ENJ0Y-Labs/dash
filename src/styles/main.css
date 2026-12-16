@@ -37,6 +37,17 @@ body {
   font: 11px/1.25 system-ui, sans-serif;
   pointer-events: none;
   user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 140ms ease, transform 140ms ease, visibility 140ms;
+}
+
+#app:has(.pet-image:hover) #personality-status,
+#app:has(.pet-image:focus-visible) #personality-status {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 
 .personality-status__row {
