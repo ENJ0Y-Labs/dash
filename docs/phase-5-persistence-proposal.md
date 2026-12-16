@@ -35,6 +35,18 @@ It does not add cloud sync, accounts, a database, settings storage, or packaging
 - No database or third-party persistence dependency.
 - No installer, packaging, auto-update, or release work. Those remain Phase 6.
 
+## 1A. Current architecture findings
+
+The implementation review at the Phase 5 planning baseline found:
+
+- The personality engine and coordinator currently live in the renderer. The coordinator creates the three default needs internally; it does not yet accept a restored initial state.
+- The Electron main process already uses Node filesystem APIs for serving validated application assets. When opt-in drag diagnostics are enabled in an unpackaged development run, it also creates a JSONL diagnostic log under `app.getPath("userData")`. That diagnostic log is not personality persistence and must remain separate from the proposed state file.
+- The existing preload bridge exposes narrowly scoped drag, roaming, power-state and timestamp capabilities. It exposes no filesystem API and must not gain one.
+- The main process owns the active-time publisher and currently handles power-state cleanup and optional diagnostic-log queue flushing in its existing `before-quit` lifecycle. Persistence must be integrated into that lifecycle rather than registering a competing shutdown flow.
+- The current BrowserWindow security baseline remains `contextIsolation: true`, `nodeIntegration: false`, and `sandbox: true`, with the trusted `app://dash/index.html` renderer origin. Phase 5 must preserve those settings and the existing sender-validation rules.
+
+These findings confirm that Phase 5 is a new, narrowly scoped persistence service, not an extension of an existing general-purpose storage layer.
+
 ## 2. Proposed architecture
 
 The Electron main process owns the persistence service and the file path.
