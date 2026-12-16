@@ -103,10 +103,10 @@ try {
     desktopBridge: window.dash,
     diagnosticsBridge: window.dashDiagnostics ?? null,
     roamingController: roaming,
-    onSuccessfulPetting: (event) => { personalityBehaviourController.manualActivity("petting"); personalityCoordinator.applyAction(event); },
+    onSuccessfulPetting: (event) => personalityCoordinator.applyAction(event),
     onManualActivity: (reason) => {
       if (reason === "keyboard-sleep") return personalityBehaviourController.requestManualSleep();
-      if (reason === "character-click" && controller.getCurrentState() === "sleep") return personalityBehaviourController.requestManualWake();
+      if ((reason === "character-click" || reason === "keyboard-yawn") && controller.getCurrentState() === "sleep") return personalityBehaviourController.requestManualWake();
       return personalityBehaviourController.manualActivity(reason);
     },
     getTimestamp: () => window.dash.getActiveTimestamp()

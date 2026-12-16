@@ -25,7 +25,7 @@ test("roaming starts in its configured direction and updates the character facin
   assert.equal(await harness.controller.start(), true);
   assert.equal(harness.style.get("--dash-facing-scale"), "1");
   assert.deepEqual(harness.calls, [["start", 1]]);
-  assert.equal(harness.controller.start(), false);
+  assert.equal(await harness.controller.start(), false);
 });
 
 test("reverse direction flips Dash and updates the main-process controller", async () => {
@@ -50,4 +50,38 @@ test("reverse is unavailable until roaming has started", () => {
   const harness = createHarness();
   assert.equal(harness.controller.reverse(), false);
   assert.deepEqual(harness.calls, []);
+});
+
+test("startup rejects a negative native acknowledgement and rolls back", async () => {
+  const calls = [];
+  const controller = createCharacterRoamingController({
+    characterElement: { style: { setProperty() {} } },
+    desktopBridge: {
+      startRoaming: async () => false,
+      stopRoaming: () => calls.push("stop"),
+      setRoamingDirection() {}, pauseRoaming() {}, resumeRoaming() {}
+    }
+  });
+  await assert.rejects(controller.start(), /acknowledge/);
+  assert.equal(controller.isStarted(), false);
+  assert.deepEqual(calls, ["stop"]);
+});
+test("stopping during an in-flight start discards its stale acknowledgement", async () => {
+  let resolveStart;
+  const calls = [];
+  const controller = createCharacterRoamingController({
+    characterElement: { style: { setProperty() {} } },
+    desktopBridge: {
+      startRoaming: () => new Promise(resolve => { resolveStart = resolve; }),
+      stopRoaming: () => calls.push("stop"),
+      setRoamingDirection() {}, pauseRoaming() {}, resumeRoaming() {}
+    }
+  });
+  const pending = controller.start();
+  await Promise.resolve();
+  assert.equal(controller.stop(), true);
+  resolveStart(true);
+  assert.equal(await pending, false);
+  assert.equal(controller.isStarted(), false);
+  assert.deepEqual(calls, ["stop"]);
 });

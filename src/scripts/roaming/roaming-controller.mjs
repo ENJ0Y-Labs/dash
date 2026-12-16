@@ -37,7 +37,7 @@ function createCharacterRoamingController({
   }
 
   async function start() {
-    if (started) return true;
+    if (started) return false;
     if (startPromise) return startPromise;
     const generation = ++startGeneration;
     const requestedDirection = direction;

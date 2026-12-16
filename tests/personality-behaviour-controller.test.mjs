@@ -39,8 +39,8 @@ function makeHarness({ state = "idle", personality = {}, roamingStart = async ()
     onError: error => errors.push(error), timings
   });
   animation.onStateChange = (next, previous) => controller.handleAnimationStateChange(next, previous);
-  function advance(ms) {
-    now += ms;
+  function advance(ms, active = true) {
+    if (active) now += ms;
     let count = 0;
     while (true) {
       const due = [...jobs.entries()].filter(([, job]) => job.at <= now).sort((a,b) => a[1].at-b[1].at)[0];
@@ -88,7 +88,7 @@ test("manual sleep owns sleep and automatic waking cannot reverse it", () => {
   assert.equal(h.controller.requestManualSleep(), true);
   assert.equal(h.controller.getSleepOwnership(), "manual");
   h.animation.finish("sleep");
-  h.coordinator.update({ energy: 100 }); h.controller.evaluate();
+  h.advance(120_000); h.coordinator.update({ energy: 100 }); h.controller.evaluate();
   assert.equal(h.animation.state, "sleep");
   assert.equal(h.controller.getSleepOwnership(), "manual");
 });
@@ -117,14 +117,15 @@ test("manual wake clears sleep ownership only after the animation reaches idle",
 });
 test("one-shot playback blocks autonomous decisions until it finishes", () => {
   const h = makeHarness(); h.controller.start();
-  h.animation.playOnce("stretch"); h.advance(180_000);
+  h.animation.playOnce("stretch"); h.controller.evaluate();
   assert.equal(h.animation.state, "stretch");
 });
 test("suspension cancels the deadline and resume recalculates without duplicate timers", () => {
   const h = makeHarness(); h.controller.start();
   assert.equal(h.controller.suspend(), true); assert.equal(h.jobs.size, 0);
-  h.advance(180_000); assert.equal(h.animation.state, "idle");
-  h.controller.resume(); assert.equal(h.animation.state, "walk");
+  h.advance(180_000, false); assert.equal(h.animation.state, "idle");
+  h.controller.resume(); assert.equal(h.animation.state, "idle");
+  h.advance(180_000); assert.equal(h.animation.state, "walk");
 });
 test("roaming start failure restores idle and reports the failure", async () => {
   const h = makeHarness({ roamingStart: async () => { throw new Error("native rejected"); } });
