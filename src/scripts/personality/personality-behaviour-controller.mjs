@@ -54,8 +54,7 @@ function createPersonalityBehaviourController({ coordinator, animationController
   function beginManualOverride() {
     if (destroyed) return false;
     overrideUntil = timestamp() + config.manualOverrideMs; pendingAutonomousStart = false;
-    if (animationController.getCurrentState() === "walk") animationController.requestState("idle");
-    else scheduleAt(overrideUntil);
+    scheduleAt(overrideUntil);
     return true;
   }
   function manualActivity(reason = "interaction") {
@@ -65,9 +64,9 @@ function createPersonalityBehaviourController({ coordinator, animationController
   }
   function requestManualSleep() {
     if (destroyed) return false;
+    if (animationController.isPlayingOneShot()) return false;
     beginManualOverride(); sleepOwnership = "manual";
     if (animationController.getCurrentState() === "sleep") return true;
-    if (animationController.isPlayingOneShot()) return false;
     return animationController.playOnce("sleepStretch");
   }
   function requestManualWake() {

@@ -157,6 +157,7 @@ async function run() {
         imageNaturalWidth: image?.naturalWidth ?? 0,
         imageNaturalHeight: image?.naturalHeight ?? 0,
         animationStatus: document.documentElement.dataset.dashAnimationStatus ?? "",
+        behaviourStatus: document.documentElement.dataset.dashBehaviourStatus ?? "",
         animationState: document.documentElement.dataset.dashAnimationState ?? ""
       };
     })())`
@@ -184,6 +185,7 @@ async function run() {
     try {
       const raw = await win.webContents.executeJavaScript(`JSON.stringify({
         status: document.documentElement.dataset.dashAnimationStatus ?? "",
+        behaviour: document.documentElement.dataset.dashBehaviourStatus ?? "",
         state: document.documentElement.dataset.dashAnimationState ?? ""
       })`);
       const value = JSON.parse(raw);
@@ -194,8 +196,8 @@ async function run() {
   }, 10000, 100);
   check(
     "renderer-animation-initialized",
-    "Browser ES modules initialize the animation controller in sleep state",
-    animationInitialized?.status === "initialized" && animationInitialized?.state === "sleep",
+    "Browser ES modules initialize the animation and autonomous behaviour controllers in sleep state",
+    animationInitialized?.status === "initialized" && animationInitialized?.behaviour === "initialized" && animationInitialized?.state === "sleep",
     JSON.stringify(animationInitialized || { status: "missing", rendererConsoleErrors })
   );
   check(

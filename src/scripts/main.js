@@ -104,7 +104,11 @@ try {
     diagnosticsBridge: window.dashDiagnostics ?? null,
     roamingController: roaming,
     onSuccessfulPetting: (event) => { personalityBehaviourController.manualActivity("petting"); personalityCoordinator.applyAction(event); },
-    onManualActivity: (reason) => personalityBehaviourController.manualActivity(reason),
+    onManualActivity: (reason) => {
+      if (reason === "keyboard-sleep") return personalityBehaviourController.requestManualSleep();
+      if (reason === "character-click" && controller.getCurrentState() === "sleep") return personalityBehaviourController.requestManualWake();
+      return personalityBehaviourController.manualActivity(reason);
+    },
     getTimestamp: () => window.dash.getActiveTimestamp()
   });
   contextMenu = createContextMenu({
@@ -130,6 +134,7 @@ try {
 
   // Observable startup state for the Windows smoke test; no renderer API is
   // exposed to the page or to untrusted content.
+  documentRoot.dataset.dashBehaviourStatus = "initialized";
   documentRoot.dataset.dashAnimationStatus = "initialized";
 
   window.addEventListener("pagehide", () => {
@@ -149,6 +154,7 @@ try {
   interactions?.destroy();
   controller?.destroy();
   renderer?.destroy();
+  documentRoot.dataset.dashBehaviourStatus = "failed";
   documentRoot.dataset.dashAnimationStatus = "failed";
   console.error("Dash animation initialization failed:", error);
 }
