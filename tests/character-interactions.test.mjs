@@ -428,6 +428,20 @@ test("a one-direction wheel gesture does not count as petting", () => {
   state.interactions.destroy();
   state.controller.destroy();
 });
+test("leaving Dash cancels an unfinished scroll-petting gesture", () => {
+  const events = [];
+  const state = setup({
+    onSuccessfulPetting: event => events.push(event),
+    getTimestamp: () => 800
+  });
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: 24 }));
+  state.characterElement.dispatch("pointerleave");
+  state.characterElement.dispatch("wheel", wheelEvent({ deltaY: -100 }));
+  assert.deepEqual(events, []);
+  state.interactions.destroy();
+  state.controller.destroy();
+});
+
 test("touchpad-style horizontal two-finger scrolling can pet Dash", () => {
   const events = [];
   const state = setup({
