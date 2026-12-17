@@ -126,7 +126,7 @@ function Assert-RestoredState([string]$Stage) {
   $asset = Invoke-Renderer '(async()=>JSON.stringify(await fetch("app://dash/assets/dash/sleeping.png").then(async r=>({status:r.status,type:r.headers.get("content-type"),size:(await r.arrayBuffer()).byteLength}))))()' | ConvertFrom-Json
   Assert-True ($asset.status -eq 200 -and $asset.type -like "image/*" -and $asset.size -gt 1000) "$Stage custom protocol serves packaged assets"
 
-  $snapshot = Invoke-Renderer 'JSON.stringify(await window.dash.loadPersonalityState())' | ConvertFrom-Json
+  $snapshot = Invoke-Renderer '(async()=>JSON.stringify(await window.dash.loadPersonalityState()))()' | ConvertFrom-Json
   Assert-True ($snapshot.writable -eq $true) "$Stage persistence store remains writable"
   Assert-True (
     [Math]::Abs($snapshot.state.energy - 63.25) -lt 0.001 -and
@@ -157,7 +157,7 @@ try {
   $asset = Invoke-Renderer '(async()=>JSON.stringify(await fetch("app://dash/assets/dash/sleeping.png").then(async r=>({status:r.status,size:(await r.arrayBuffer()).byteLength}))))()' | ConvertFrom-Json
   Assert-True ($asset.status -eq 200 -and $asset.size -gt 1000) "Installed app:// protocol serves an asset from the ASAR"
 
-  $save = Invoke-Renderer 'JSON.stringify(await window.dash.savePersonalityState({energy:63.25,hunger:12.5,happiness:91.75}))' | ConvertFrom-Json
+  $save = Invoke-Renderer '(async()=>JSON.stringify(await window.dash.savePersonalityState({energy:63.25,hunger:12.5,happiness:91.75})))()' | ConvertFrom-Json
   Assert-True ($save.status -eq "saved") "Installed app saved a controlled personality snapshot"
 
   $window = Invoke-Cdp "Browser.getWindowForTarget" @{}
@@ -186,8 +186,8 @@ try {
   Write-Host "PASS 0.1.0-to-0.1.1 upgrade retained all saved user data"
 
   $leftovers = @(Get-CimInstance Win32_Process | Where-Object {
-    $_.CommandLine -like "*$userDataPath*" -and
-    ($_.Name -eq "Dash.exe" -or $_.Name -eq "chrome.exe" -or $_.Name -eq "crashpad_handler.exe")
+    $_.ExecutablePath -eq $appExe -or
+    ($_.Name -eq "crashpad_handler.exe" -and $_.CommandLine -like "*$testRoot*")
   })
   Assert-True ($leftovers.Count -eq 0) "No packaged Dash or renderer processes remain"
   $installer = Get-Item -LiteralPath $InstallerPath
