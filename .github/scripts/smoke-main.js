@@ -216,14 +216,14 @@ async function run() {
         snapshot,
         displayed: { energy: value("energy"), hunger: value("hunger"), happiness: value("happiness") },
         animationState: document.documentElement.dataset.dashAnimationState ?? "",
-        behaviourStatus: document.documentElement.dataset.dashBehaviourStatus ?? "",
-        windowPosition: win.getPosition(),
-        persistedWindowPosition: JSON.parse(fs.readFileSync(
-          path.join(app.getPath("userData"), "personality-state.json"),
-          "utf8"
-        )).windowPosition
+        behaviourStatus: document.documentElement.dataset.dashBehaviourStatus ?? ""
       };
     })().then(JSON.stringify)`));
+    restored.windowPosition = win.getPosition();
+    restored.persistedWindowPosition = JSON.parse(fs.readFileSync(
+      path.join(app.getPath("userData"), "personality-state.json"),
+      "utf8"
+    )).windowPosition;
     check(
       "persistence-restart-restores-values",
       "A fresh application process restores all three exact persisted personality values",
