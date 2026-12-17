@@ -59,3 +59,12 @@ test("Windows packaging targets a per-user x64 NSIS installer with ASAR", async 
   assert.ok(config.includes("!.github/**"));
   assert.ok(config.includes("!docs/**"));
 });
+
+test("release workflow preserves the exact installer filename on GitHub Releases", async () => {
+  const workflow = await readFile(path.join(root, ".github/workflows/release.yml"), "utf8");
+  assert.ok(workflow.includes('artifactName: "Dash Setup ${version}.${ext}"') === false);
+  assert.ok(workflow.includes('Replace(" ", ".")'));
+  assert.ok(workflow.includes("gh api --method PATCH"));
+  assert.ok(workflow.includes('name=$($Installer.Name)'));
+  assert.ok(workflow.includes("Dash Setup 0.1.0.exe"));
+});
