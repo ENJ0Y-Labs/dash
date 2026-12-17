@@ -133,8 +133,8 @@ function Assert-RestoredState([string]$Stage) {
   Assert-True (($renderer.nodeAccess -join ",") -eq "undefined,undefined,undefined") "$Stage renderer has no Node.js globals"
   Assert-True ($renderer.csp -like "*default-src 'none'*" -and $renderer.csp -like "*script-src 'self'*") "$Stage restrictive CSP remains active"
 
-  $asset = Invoke-Renderer '(async()=>JSON.stringify(await fetch("app://dash/assets/dash/sleeping.png").then(async r=>({status:r.status,type:r.headers.get("content-type"),size:(await r.arrayBuffer()).byteLength}))))()' | ConvertFrom-Json
-  Assert-True ($asset.status -eq 200 -and $asset.type -like "image/*" -and $asset.size -gt 1000) "$Stage custom protocol serves packaged assets"
+  $asset = Invoke-Renderer 'JSON.stringify({src:document.querySelector(".pet-image").currentSrc,loaded:document.querySelector(".pet-image").complete,naturalWidth:document.querySelector(".pet-image").naturalWidth})' | ConvertFrom-Json
+  Assert-True ($asset.src -like "app://dash/assets/dash/sleeping.png" -and $asset.loaded -and $asset.naturalWidth -gt 0) "$Stage custom protocol serves the packaged character asset"
 
   $snapshot = Invoke-Renderer '(async()=>JSON.stringify(await window.dash.loadPersonalityState()))()' | ConvertFrom-Json
   Assert-True ($snapshot.writable -eq $true) "$Stage persistence store remains writable"
@@ -177,8 +177,8 @@ try {
   Assert-True (($initial.nodeAccess -join ",") -eq "undefined,undefined,undefined") "Installed renderer cannot access Node.js globals"
   Assert-True ($initial.csp -like "*default-src 'none'*") "Installed renderer CSP remains restrictive"
 
-  $asset = Invoke-Renderer '(async()=>JSON.stringify(await fetch("app://dash/assets/dash/sleeping.png").then(async r=>({status:r.status,size:(await r.arrayBuffer()).byteLength}))))()' | ConvertFrom-Json
-  Assert-True ($asset.status -eq 200 -and $asset.size -gt 1000) "Installed app:// protocol serves an asset from the ASAR"
+  $asset = Invoke-Renderer 'JSON.stringify({src:document.querySelector(".pet-image").currentSrc,loaded:document.querySelector(".pet-image").complete,naturalWidth:document.querySelector(".pet-image").naturalWidth})' | ConvertFrom-Json
+  Assert-True ($asset.src -like "app://dash/assets/dash/sleeping.png" -and $asset.loaded -and $asset.naturalWidth -gt 0) "Installed app:// protocol serves the character asset from the ASAR"
 
   $save = Invoke-Renderer '(async()=>JSON.stringify(await window.dash.savePersonalityState({energy:63.25,hunger:12.5,happiness:91.75})))()' | ConvertFrom-Json
   Assert-True ($save.status -eq "saved") "Installed app saved a controlled personality snapshot"
