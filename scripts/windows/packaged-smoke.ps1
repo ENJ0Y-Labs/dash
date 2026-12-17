@@ -1,0 +1,201 @@
+param(
+  [Parameter(Mandatory = $true)][string]$InstallerPath,
+  [Parameter(Mandatory = $true)][string]$UpgradeInstallerPath
+)
+
+$ErrorActionPreference = "Stop"
+$testRoot = Join-Path $env:RUNNER_TEMP "dash-packaged-smoke"
+$appDataRoot = Join-Path $testRoot "AppData"
+$localAppDataRoot = Join-Path $testRoot "LocalAppData"
+$userDataPath = Join-Path $appDataRoot "dash-desktop-pet"
+$installPath = Join-Path $localAppDataRoot "Programs\Dash"
+$appExe = Join-Path $installPath "Dash.exe"
+$script:cdpId = 0
+$script:socket = $null
+$script:appProcess = $null
+
+function Assert-True([bool]$Condition, [string]$Message) {
+  if (-not $Condition) { throw "PACKAGED SMOKE FAILED: $Message" }
+  Write-Host "PASS $Message"
+}
+
+function Install-Dash([string]$Path) {
+  $installer = [System.IO.Path]::GetFullPath($Path)
+  Assert-True (Test-Path -LiteralPath $installer -PathType Leaf) "Installer exists: $installer"
+  $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+  Assert-True ($install.ExitCode -eq 0) "NSIS installer completed with exit code $($install.ExitCode)"
+  Assert-True (Test-Path -LiteralPath $appExe -PathType Leaf) "Per-user Dash.exe installed"
+}
+
+function Invoke-Cdp([string]$Method, [hashtable]$Params) {
+  $script:cdpId++
+  $payload = @{ id = $script:cdpId; method = $Method; params = $Params } | ConvertTo-Json -Depth 20 -Compress
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+  $segment = [ArraySegment[byte]]::new($bytes)
+  $script:socket.SendAsync($segment, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+
+  while ($true) {
+    $memory = [System.IO.MemoryStream]::new()
+    do {
+      $buffer = [byte[]]::new(65536)
+      $receiveSegment = [ArraySegment[byte]]::new($buffer)
+      $received = $script:socket.ReceiveAsync($receiveSegment, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+      if ($received.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
+        throw "DevTools websocket closed while waiting for $Method."
+      }
+      $memory.Write($buffer, 0, $received.Count)
+    } while (-not $received.EndOfMessage)
+    $message = [System.Text.Encoding]::UTF8.GetString($memory.ToArray())
+    $memory.Dispose()
+    $response = $message | ConvertFrom-Json
+    if ($response.id -eq $script:cdpId) {
+      if ($response.error) { throw "CDP $Method failed: $($response.error.message)" }
+      return $response
+    }
+  }
+}
+
+function Invoke-Renderer([string]$Expression) {
+  $response = Invoke-Cdp "Runtime.evaluate" @{
+    expression = $Expression
+    returnByValue = $true
+    awaitPromise = $true
+    userGesture = $true
+  }
+  if ($response.result.exceptionDetails) {
+    throw "Renderer evaluation failed: $($response.result.exceptionDetails.text)"
+  }
+  return $response.result.result.value
+}
+
+function Start-PackagedDash {
+  $activePortFile = Join-Path $userDataPath "DevToolsActivePort"
+  Remove-Item -LiteralPath $activePortFile -Force -ErrorAction SilentlyContinue
+  $script:appProcess = Start-Process -FilePath $appExe -ArgumentList @("--remote-debugging-port=0") -PassThru
+  $deadline = (Get-Date).AddSeconds(45)
+  while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $activePortFile)) {
+    if ($script:appProcess.HasExited) {
+      throw "Dash exited before opening its local debugging endpoint (exit $($script:appProcess.ExitCode))."
+    }
+    Start-Sleep -Milliseconds 250
+  }
+  Assert-True (Test-Path -LiteralPath $activePortFile) "Packaged application started"
+  $port = [int](Get-Content -LiteralPath $activePortFile -TotalCount 1)
+  $target = $null
+  $deadline = (Get-Date).AddSeconds(20)
+  while ((Get-Date) -lt $deadline -and -not $target) {
+    try {
+      $targets = Invoke-RestMethod -Uri "http://127.0.0.1:$port/json/list" -TimeoutSec 2
+      $target = $targets | Where-Object { $_.type -eq "page" -and $_.url -like "app://dash/*" } | Select-Object -First 1
+    } catch { Start-Sleep -Milliseconds 250 }
+  }
+  Assert-True ([bool]$target) "Packaged renderer loaded the app://dash origin"
+  $script:socket = [System.Net.WebSockets.ClientWebSocket]::new()
+  $script:socket.ConnectAsync([Uri]$target.webSocketDebuggerUrl, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+  [void](Invoke-Cdp "Runtime.enable" @{})
+  [void](Invoke-Cdp "Page.enable" @{})
+}
+
+function Stop-PackagedDash {
+  if ($script:socket -and $script:socket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
+    try { [void](Invoke-Cdp "Browser.close" @{}) } catch { }
+    try {
+      $script:socket.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "smoke complete", [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+    } catch { }
+  }
+  if ($script:appProcess -and -not $script:appProcess.HasExited) {
+    if (-not $script:appProcess.WaitForExit(15000)) {
+      Stop-Process -Id $script:appProcess.Id -Force -ErrorAction SilentlyContinue
+      throw "Dash did not shut down cleanly within 15 seconds."
+    }
+  }
+  Assert-True ($script:appProcess -and $script:appProcess.HasExited) "Packaged application process exited cleanly"
+  $script:socket = $null
+  $script:appProcess = $null
+}
+
+function Assert-RestoredState([string]$Stage) {
+  Start-PackagedDash
+  $renderer = Invoke-Renderer 'JSON.stringify({title:document.title,imageLoaded:(()=>{const i=document.querySelector(".pet-image");return !!i&&i.complete&&i.naturalWidth>0})(),bridge:typeof window.dash,bridgeFrozen:Object.isFrozen(window.dash),bridgeKeys:Object.keys(window.dash).length,nodeAccess:[typeof require,typeof process,typeof module],csp:document.querySelector("meta[http-equiv=\"Content-Security-Policy\"]")?.content||""})' | ConvertFrom-Json
+  Assert-True ($renderer.title -eq "Dash") "$Stage document title"
+  Assert-True ($renderer.imageLoaded -eq $true) "$Stage character image loaded from ASAR"
+  Assert-True ($renderer.bridge -eq "object" -and $renderer.bridgeFrozen -eq $true -and $renderer.bridgeKeys -eq 14) "$Stage scoped preload bridge is frozen and unchanged"
+  Assert-True (($renderer.nodeAccess -join ",") -eq "undefined,undefined,undefined") "$Stage renderer has no Node.js globals"
+  Assert-True ($renderer.csp -like "*default-src 'none'*" -and $renderer.csp -like "*script-src 'self'*") "$Stage restrictive CSP remains active"
+
+  $asset = Invoke-Renderer '(async()=>JSON.stringify(await fetch("app://dash/assets/dash/sleeping.png").then(async r=>({status:r.status,type:r.headers.get("content-type"),size:(await r.arrayBuffer()).byteLength}))))()' | ConvertFrom-Json
+  Assert-True ($asset.status -eq 200 -and $asset.type -like "image/*" -and $asset.size -gt 1000) "$Stage custom protocol serves packaged assets"
+
+  $snapshot = Invoke-Renderer 'JSON.stringify(await window.dash.loadPersonalityState())' | ConvertFrom-Json
+  Assert-True ($snapshot.writable -eq $true) "$Stage persistence store remains writable"
+  Assert-True (
+    [Math]::Abs($snapshot.state.energy - 63.25) -lt 0.001 -and
+    [Math]::Abs($snapshot.state.hunger - 12.5) -lt 0.001 -and
+    [Math]::Abs($snapshot.state.happiness - 91.75) -lt 0.001
+  ) "$Stage fresh process restored Energy, Hunger and Happiness"
+
+  $window = Invoke-Cdp "Browser.getWindowForTarget" @{}
+  $bounds = Invoke-Cdp "Browser.getWindowBounds" @{ windowId = $window.result.windowId }
+  Assert-True ($bounds.result.bounds.left -eq 140 -and $bounds.result.bounds.top -eq 160) "$Stage fresh process restored the manually selected window position"
+  Stop-PackagedDash
+}
+
+try {
+  New-Item -ItemType Directory -Force -Path $testRoot, $appDataRoot, $localAppDataRoot | Out-Null
+  $env:APPDATA = $appDataRoot
+  $env:LOCALAPPDATA = $localAppDataRoot
+
+  Install-Dash $InstallerPath
+  Start-PackagedDash
+
+  $initial = Invoke-Renderer 'JSON.stringify({title:document.title,imageLoaded:(()=>{const i=document.querySelector(".pet-image");return !!i&&i.complete&&i.naturalWidth>0})(),bridge:typeof window.dash,bridgeFrozen:Object.isFrozen(window.dash),bridgeKeys:Object.keys(window.dash).length,nodeAccess:[typeof require,typeof process,typeof module],csp:document.querySelector("meta[http-equiv=\"Content-Security-Policy\"]")?.content||""})' | ConvertFrom-Json
+  Assert-True ($initial.title -eq "Dash" -and $initial.imageLoaded) "Installed packaged renderer and character artwork loaded"
+  Assert-True ($initial.bridge -eq "object" -and $initial.bridgeFrozen -and $initial.bridgeKeys -eq 14) "Installed preload bridge is intact"
+  Assert-True (($initial.nodeAccess -join ",") -eq "undefined,undefined,undefined") "Installed renderer cannot access Node.js globals"
+  Assert-True ($initial.csp -like "*default-src 'none'*") "Installed renderer CSP remains restrictive"
+
+  $asset = Invoke-Renderer '(async()=>JSON.stringify(await fetch("app://dash/assets/dash/sleeping.png").then(async r=>({status:r.status,size:(await r.arrayBuffer()).byteLength}))))()' | ConvertFrom-Json
+  Assert-True ($asset.status -eq 200 -and $asset.size -gt 1000) "Installed app:// protocol serves an asset from the ASAR"
+
+  $save = Invoke-Renderer 'JSON.stringify(await window.dash.savePersonalityState({energy:63.25,hunger:12.5,happiness:91.75}))' | ConvertFrom-Json
+  Assert-True ($save.status -eq "saved") "Installed app saved a controlled personality snapshot"
+
+  $window = Invoke-Cdp "Browser.getWindowForTarget" @{}
+  [void](Invoke-Cdp "Browser.setWindowBounds" @{
+    windowId = $window.result.windowId
+    bounds = @{ left = 140; top = 160; width = 240; height = 260; windowState = "normal" }
+  })
+  [void](Invoke-Renderer "window.dash.endWindowDrag(); true")
+  Start-Sleep -Milliseconds 700
+
+  $stateFile = Join-Path $userDataPath "personality-state.json"
+  Assert-True (Test-Path -LiteralPath $stateFile) "Phase 5 JSON state exists in the legacy userData directory"
+  $saved = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+  Assert-True (
+    [Math]::Abs($saved.state.energy - 63.25) -lt 0.001 -and
+    [Math]::Abs($saved.state.hunger - 12.5) -lt 0.001 -and
+    [Math]::Abs($saved.state.happiness - 91.75) -lt 0.001
+  ) "Phase 5 JSON persisted exact personality values"
+  Assert-True ($saved.windowPosition.x -eq 140 -and $saved.windowPosition.y -eq 160) "Phase 5 JSON persisted manual window position"
+  Stop-PackagedDash
+
+  Assert-RestoredState "Restart"
+  Write-Host "Installing test-only 0.1.1 over the installed 0.1.0 build."
+  Install-Dash $UpgradeInstallerPath
+  Assert-RestoredState "Upgrade"
+  Write-Host "PASS 0.1.0-to-0.1.1 upgrade retained all saved user data"
+
+  $leftovers = @(Get-CimInstance Win32_Process | Where-Object {
+    $_.CommandLine -like "*$userDataPath*" -and
+    ($_.Name -eq "Dash.exe" -or $_.Name -eq "chrome.exe" -or $_.Name -eq "crashpad_handler.exe")
+  })
+  Assert-True ($leftovers.Count -eq 0) "No packaged Dash or renderer processes remain"
+  $installer = Get-Item -LiteralPath $InstallerPath
+  Write-Host ("Installer size: {0:N0} bytes" -f $installer.Length)
+  Write-Host "Packaged-runtime verification completed."
+}
+finally {
+  if ($script:appProcess -and -not $script:appProcess.HasExited) {
+    try { Stop-PackagedDash } catch { Write-Error $_ }
+  }
+}
