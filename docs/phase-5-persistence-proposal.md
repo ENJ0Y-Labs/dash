@@ -6,11 +6,12 @@
 
 Phase Four has been integrated through [PR #23](https://github.com/ENJ0Y-Labs/dash/pull/23). This proposal follows the project roadmap's Phase 5 objective: Dash should remember its personality state after an application restart.
 
-The proposal is deliberately limited to the existing personality values:
+The implementation is deliberately limited to the existing personality values plus one existing user-controlled desktop preference:
 
 - Energy
 - Hunger
 - Happiness
+- Last manually selected window position
 
 It does not add cloud sync, accounts, a database, settings storage, or packaging.
 
@@ -19,17 +20,18 @@ It does not add cloud sync, accounts, a database, settings storage, or packaging
 ### Goals
 
 1. Restore the last successfully saved Energy, Hunger and Happiness values after Dash restarts.
-2. Keep all filesystem access in the Electron main process.
-3. Expose only narrow, validated load/save operations through preload.
-4. Preserve valid data across interrupted writes and recover from a damaged primary file.
-5. Version the format and provide a controlled migration path.
-6. Preserve the existing active-time model and Phase 4 behaviour.
-7. Test storage logic independently of Electron, then verify an actual Windows restart.
+2. Restore the last manually selected window position, clamped to a current display work area.
+3. Keep all filesystem access in the Electron main process.
+4. Expose only narrow, validated load/save operations through preload.
+5. Preserve valid data across interrupted writes and recover from a damaged primary file.
+6. Version the format and provide a controlled migration path.
+7. Preserve the existing active-time model and Phase 4 behaviour.
+8. Test storage logic independently of Electron, then verify an actual Windows restart.
 
 ### Non-goals
 
 - No offline decay while Dash is closed.
-- No persistence of animation frame, current movement, temporary manual overrides, behaviour timers, or sleep ownership.
+- No persistence of autonomous roaming position, animation frame, current activity, temporary manual overrides, behaviour timers, or sleep ownership.
 - No cloud or multi-device synchronization.
 - No user accounts or personal profile data.
 - No database or third-party persistence dependency.
@@ -52,14 +54,14 @@ These findings confirmed that Phase 5 needed a new, narrowly scoped persistence 
 The implementation now follows that boundary:
 
 - `electron/personality-state-schema.cjs` defines the strict version-1 document contract.
-- `electron/personality-persistence.cjs` owns local file loading, backup recovery, atomic replacement, serialized saves and shutdown flushing. The production directory is supplied only by the main process through `app.getPath("userData")`.
+- `electron/personality-persistence.cjs` owns local file loading, backup recovery, atomic replacement, serialized saves and shutdown flushing. It stores the three needs plus the last manually selected window position. The production directory is supplied only by the main process through `app.getPath("userData")`.
 - `electron/personality-persistence-ipc.cjs` registers two fixed request/response channels and validates the trusted top-level renderer through the existing sender-validation function.
 - `electron/preload.js` exposes only `loadPersonalityState()` and `savePersonalityState(snapshot)`; it does not expose filesystem access or paths.
-- `electron/main.js` loads the service before creating the window and joins its flush to the existing idempotent `before-quit` lifecycle.
+- `electron/main.js` loads the service before creating the window, restores a saved position through the existing display-clamping helper, saves the main-process window coordinates when a trusted manual drag ends, and joins its flush to the existing idempotent `before-quit` lifecycle.
 - `src/scripts/personality/personality-coordinator.mjs` accepts an optional validated initial state. The renderer loads before constructing the coordinator and saves only when one of the three need values changes.
 - The existing scheduler and behaviour controller remain in place. Restart activity is reconstructed as sleeping with a fresh active monotonic timestamp. No closed-app time is applied.
 
-No additional existing user-facing preference was found that warrants persistence. The durable application state in this phase is Energy, Hunger, Happiness, and the last manually selected window position. Window position is captured only when a trusted manual drag ends; autonomous roaming coordinates are deliberately not saved. Startup clamps a saved position to the nearest current display work area. Unknown legacy schema data is not guessed or silently migrated; it is preserved for diagnosis. There is no previously deployed persistence schema to migrate. Future schema changes must add explicit, tested migration functions before older versions are accepted.
+Window position is the only additional user-facing state that warrants persistence: the user manually chooses it by dragging Dash. Always-on-top, taskbar visibility and window dimensions are fixed application configuration rather than user preferences. The durable application state in this phase is Energy, Hunger, Happiness, and the last manually selected window position. Position is captured only when a trusted manual drag ends; autonomous roaming coordinates are deliberately not saved. Startup clamps a saved position to the nearest current display work area. Unknown legacy schema data is not guessed or silently migrated; it is preserved for diagnosis. There is no previously deployed persistence schema to migrate. Future schema changes must add explicit, tested migration functions before older versions are accepted.
 
 ## 2. Proposed architecture
 
@@ -82,10 +84,12 @@ The renderer must never receive a filesystem path or direct filesystem capabilit
 ### Main-process responsibilities
 
 - Load and validate the primary state file at startup.
+- Use the saved manual window position when creating the BrowserWindow, clamped to the nearest current display work area.
 - Attempt backup recovery when the primary file is missing or invalid.
 - Keep the last valid state in main-process memory.
 - Validate every state snapshot received from the renderer.
-- Serialize writes through one queue.
+- Serialize personality and manual-position updates through one queue.
+- Capture window coordinates from BrowserWindow in the main process only when a trusted manual drag ends; never accept coordinates from the renderer.
 - Perform atomic file replacement and maintain a backup.
 - Flush queued writes during orderly application shutdown.
 - Log storage failures without crashing the application.
@@ -103,7 +107,7 @@ The existing context isolation, sandbox, disabled renderer Node integration, cus
 
 ### Renderer responsibilities
 
-The renderer requests the saved state before constructing the personality coordinator. The coordinator then starts with the validated saved values and the current active monotonic timestamp.
+The renderer requests the saved needs before constructing the personality coordinator. The main process independently restores the saved window position before showing the BrowserWindow. The coordinator then starts with the validated saved values and the current active monotonic timestamp.
 
 The coordinator currently creates its state internally from fixed defaults. Phase 5 should add an optional `initialState` parameter and validate it with the existing `isValidPersonalityState` function. Invalid initial state must be rejected; it must not be silently clamped.
 
@@ -122,6 +126,10 @@ Use a small, versioned JSON document:
     "energy": 80,
     "hunger": 20,
     "happiness": 70
+  },
+  "windowPosition": {
+    "x": 140,
+    "y": 160
   }
 }
 ```
@@ -134,12 +142,13 @@ Field meanings:
 | `revision` | Main-process monotonically increasing save revision. |
 | `savedAt` | UTC diagnostic metadata for support and recovery. |
 | `state` | The exact validated personality state. |
+| `windowPosition` | Optional `null` or a main-process-validated `{ x, y }` pair for the last manual drag. Coordinates are safe integers bounded to a defensive desktop range. |
 
 `savedAt` is metadata only. It must never be used to calculate personality decay or behaviour deadlines.
 
 Validation rules:
 
-- The root must be a plain record with exactly the documented keys.
+- The root must be a plain record with the documented keys; `windowPosition` is optional for compatibility with early version-1 files.
 - `schemaVersion` must be a supported positive integer.
 - `revision` must be a non-negative safe integer.
 - `savedAt` must be a valid UTC timestamp string.
@@ -148,7 +157,7 @@ Validation rules:
 - Unknown keys, accessors, malformed JSON, non-finite values and unsupported types are rejected.
 - A future schema version must be preserved and must not be overwritten by an older application version.
 
-The format intentionally excludes activity and sleep ownership. After restart, the coordinator starts in its existing initial sleeping activity with a new active monotonic timestamp. The saved needs are restored exactly, and time while the application was closed is not applied.
+The format intentionally excludes activity and sleep ownership. After restart, the coordinator starts in its existing initial sleeping activity with a new active monotonic timestamp. Autonomous roaming position is not saved; only the position chosen by a completed manual drag is retained. The saved needs are restored exactly, and time while the application was closed is not applied.
 
 ## 4. Save lifecycle
 
@@ -168,7 +177,7 @@ The load path must distinguish a missing file from a corrupt file and an unsuppo
 
 ### Normal saves
 
-Subscribe to coordinator state changes. Save only when the three need values actually change; do not save on every animation frame or behaviour timer callback.
+Subscribe to coordinator state changes. Save only when the three need values actually change; do not save on every animation frame or behaviour timer callback. The main process separately saves the final BrowserWindow coordinates when a trusted manual drag ends. Autonomous roaming never updates the saved position.
 
 A short debounce may coalesce closely spaced changes, but the main process must serialize writes and expose a `flush()` operation. The save queue must not allow a slower earlier write to replace a newer revision.
 
@@ -272,6 +281,7 @@ Use an injected fake filesystem and deterministic failure points.
 - A failed write does not poison the queue permanently.
 - Flush waits for all accepted writes.
 - Future-version data is never overwritten.
+- A manual-position update preserves the latest needs; a need update preserves the last manual position.
 
 ### IPC and security tests
 
@@ -285,6 +295,7 @@ Use an injected fake filesystem and deterministic failure points.
 
 - Renderer waits for load before creating the coordinator.
 - Restored values appear in the personality status view.
+- The main process restores the saved manual window position and clamps it after display topology changes.
 - A coordinator state change reaches the main process and is saved.
 - Restarting Dash restores the saved values.
 - Closed-app time does not change the restored needs.
@@ -313,6 +324,8 @@ Do not combine the storage service, IPC, renderer bootstrap and shutdown changes
 Phase 5 is complete only when:
 
 - A normal close/restart restores the last successfully saved Energy, Hunger and Happiness values.
+- A completed manual drag survives restart; autonomous roaming movement does not overwrite that preference.
+- Restored coordinates are clamped to a current display work area.
 - Values remain within the existing 0–100 validation contract.
 - Closed-app time does not cause offline decay.
 - Main process exclusively owns filesystem access.
