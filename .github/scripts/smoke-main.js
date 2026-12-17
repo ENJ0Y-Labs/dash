@@ -381,10 +381,13 @@ async function run() {
       happiness: document.querySelector('[data-personality-value="happiness"]')?.textContent ?? ""
     };
   })())`));
-  const autosavedPetting = await waitFor(async () => {
+  const autosavedPetting = await waitFor(() => {
     try {
-      const snapshot = await win.webContents.executeJavaScript("window.dash.loadPersonalityState()");
-      return snapshot?.state?.happiness === 75 ? snapshot : null;
+      const document = JSON.parse(fs.readFileSync(
+        path.join(app.getPath("userData"), "personality-state.json"),
+        "utf8"
+      ));
+      return document.state?.happiness === 75 ? document : null;
     } catch {
       return null;
     }
