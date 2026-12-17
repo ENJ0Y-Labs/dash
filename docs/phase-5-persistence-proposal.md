@@ -2,7 +2,7 @@
 
 ## Status
 
-**Implemented and verified on `feature/phase-5-persistence`; delivered through PR #25.** The design below remains the scope boundary. The complete Windows workflow, including fresh-process restoration, has passed.
+**Implemented, verified and merged into `main` through PR #25 on 2026-12-17.** Merge commit: `85c624cedb7b7243afbabd806a7c7cea0ec12f68`. The design below records the delivered scope and architecture.
 
 Phase Four has been integrated through [PR #23](https://github.com/ENJ0Y-Labs/dash/pull/23). This proposal follows the project roadmap's Phase 5 objective: Dash should remember its personality state after an application restart.
 
@@ -338,4 +338,4 @@ Phase 5 is complete only when:
 
 ## 10. Approval and remaining verification
 
-The user approved Phase 5 implementation on 2026-12-17. Implementation is isolated on `feature/phase-5-persistence`; `main` has not been modified directly. Full `npm test` (286 tests), `npm audit` (zero vulnerabilities), `git diff --check`, and the Windows Electron smoke workflow (85 passed) have succeeded on PR #25. The PR review found no blocking issues. Merge PR #25 to complete Phase 5 on `main`.
+The user approved Phase 5 implementation on 2026-12-17. Implementation is isolated on `feature/phase-5-persistence`; `main` has not been modified directly. Full `npm test` (286 tests), `npm audit` (zero vulnerabilities), `git diff --check`, and the Windows Electron smoke workflow (85 passed) have succeeded on PR #25. The PR review found no blocking issues. PR #25 was merged into `main` on 2026-12-17. Phase 5 is complete; Phase 6 packaging remains the next roadmap phase.
