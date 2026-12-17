@@ -31,6 +31,9 @@ function createPersonalityPersistenceIpcHandlers({
         hunger: snapshot.state.hunger,
         happiness: snapshot.state.happiness
       }),
+      windowPosition: snapshot.windowPosition === null || snapshot.windowPosition === undefined
+        ? null
+        : Object.freeze({ x: snapshot.windowPosition.x, y: snapshot.windowPosition.y }),
       writable: snapshot.writable === true
     });
   }
