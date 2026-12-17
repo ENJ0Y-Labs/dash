@@ -62,7 +62,7 @@ git diff --check
 npm run build:win
 ```
 
-The build script invokes the pinned Electron Builder CLI version 26.18.1 through `npx`; the existing application dependency lockfile remains unchanged. The resulting installer is written to `dist/Dash Setup 0.1.0.exe`. Build output directories are ignored by Git.
+The build script invokes the pinned Electron Builder CLI version 26.18.1 through `npx`; the existing application dependency lockfile remains unchanged. CI separately generates a temporary lockfile for that pinned packaging tool and audits its resolved dependency tree in addition to the application's committed lockfile. The resulting installer is written to `dist/Dash Setup 0.1.0.exe`. Build output directories are ignored by Git.
 
 The icon-generation script fits the approved `docs/assets/dash-character-reference.png` artwork onto a transparent square canvas. It does not redraw or retouch the character. The generated `build/icon.ico` is a build input and is not a replacement for the original reference or animation assets.
 
