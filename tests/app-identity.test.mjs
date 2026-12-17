@@ -49,3 +49,20 @@ test("invalid dependencies are rejected", () => {
     path: null
   }), /path module/);
 });
+
+test("an explicit user-data-dir switch is preserved for isolated test profiles", () => {
+  const calls = [];
+  const customPath = path.join("C:", "Temp", "dash-smoke-profile");
+  const app = {
+    commandLine: { hasSwitch: (name) => name === "user-data-dir" },
+    getPath(name) {
+      return name === "userData" ? customPath : path.join("C:", "Users", "DashUser", "AppData", "Roaming");
+    },
+    setPath: (...args) => calls.push(["setPath", ...args]),
+    setAppUserModelId: (...args) => calls.push(["setAppUserModelId", ...args])
+  };
+
+  const result = configureAppIdentity({ app, path, platform: "win32" });
+  assert.equal(result.userDataPath, customPath);
+  assert.deepEqual(calls, [["setAppUserModelId", APPLICATION_ID]]);
+});
