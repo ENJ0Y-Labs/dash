@@ -90,7 +90,21 @@ Do not publish a release from a feature branch. Do not claim a signed installer 
 
 ## Verification record
 
-Status is updated by the Phase 6 pull request and release workflow. Record exact commit SHA, workflow URL, installer size/checksum, audit result, upgrade result and remaining physical desktop checks here before marking Phase 6 complete.
+Verified on the Phase 6 pull-request head `784fc552a795aab02ece88f161f1c8043dada510` by [Windows workflow run #317](https://github.com/ENJ0Y-Labs/dash/actions/runs/50010474330):
+
+- `npm ci`: passed.
+- Focused regression suites: passed.
+- Full `npm test`: **292 passed, 0 failed**.
+- Root dependency audit: **0 vulnerabilities**.
+- Isolated packaging-toolchain install and audit: **0 vulnerabilities**.
+- `git diff --check`: passed.
+- Existing Windows Electron smoke: **85 passed, 0 failed, 0 known gaps, 4 physical-desktop skips, 5 informational**.
+- Packaged-runtime verification: **55 assertions passed**. Installer install, launch, renderer and ASAR asset loading, preload bridge, restrictive CSP, persistence write, fresh-process restart, manual window-position restoration, 0.1.0-to-0.1.1 upgrade, uninstall data retention and process cleanup all passed.
+- Installer: `Dash Setup 0.1.0.exe`, **126,564,180 bytes**.
+- Workflow artifact: [dash-windows-package](https://github.com/ENJ0Y-Labs/dash/actions/runs/50010474330/artifacts/17094424310), **126,901,534 bytes** (ZIP containing installer and test outputs).
+- Installer is unsigned; Electron Builder explicitly skipped code signing because no certificate is configured.
+
+The workflow ran on the disposable Windows runner and used its real `%APPDATA%\\dash-desktop-pet` roaming profile to verify the product's legacy path. The test did not alter a user's personal Windows profile. The post-merge release workflow will create `v0.1.0` on the verified `main` commit and publish the installer. The exact final `main` SHA and release URL are recorded in the delivery report.
 
 ### Physical Windows checks still requiring human observation
 
