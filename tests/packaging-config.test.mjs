@@ -24,6 +24,14 @@ test("application package and lockfile remain on the same SemVer release", async
     semver: "7.8.6",
     tar: "8.0.2"
   });
+
+  const toolchainLock = JSON.parse(await readFile(path.join(root, "tools/packaging/package-lock.json"), "utf8"));
+  assert.equal(toolchainLock.packages[""].devDependencies["electron-builder"], "26.18.1");
+  assert.equal(toolchainLock.packages[""].dependencies, undefined);
+  assert.equal(toolchainLock.packages["node_modules/glob"].version, "14.0.9");
+  assert.equal(toolchainLock.packages["node_modules/minimatch"].version, "11.0.13");
+  assert.equal(toolchainLock.packages["node_modules/semver"].version, "7.8.6");
+  assert.equal(toolchainLock.packages["node_modules/tar"].version, "8.0.2");
 });
 
 test("Windows packaging targets a per-user x64 NSIS installer with ASAR", async () => {
