@@ -40,6 +40,20 @@ test("missing storage returns safe defaults without failing startup", async () =
   }
 });
 
+test("concurrent startup requests share the same completed load result", async () => {
+  const harness = await createHarness();
+  try {
+    const [first, second] = await Promise.all([
+      harness.service.load(),
+      harness.service.load()
+    ]);
+    assert.deepEqual(first, second);
+    assert.equal(first.status, "missing");
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("saves and reloads the exact personality snapshot across service instances", async () => {
   const harness = await createHarness();
   try {
