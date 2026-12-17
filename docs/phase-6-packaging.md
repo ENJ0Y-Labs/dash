@@ -113,3 +113,5 @@ The workflow ran on the disposable Windows runner and used its real `%APPDATA%\d
 - Always-on-top across focus changes to other applications.
 - DPI scaling, multi-monitor placement and taskbar work-area behaviour.
 - Dragging and touchpad/mouse petting on the user's actual Windows setup.
+
+GitHub normalizes release-asset filenames containing spaces to periods. The Windows workflow artifact contains the exact file `Dash Setup 0.1.0.exe`; the GitHub Release uses the normalized asset filename with the display label `Dash Setup 0.1.0.exe`. This is a GitHub platform limitation, not a change to the installer binary.

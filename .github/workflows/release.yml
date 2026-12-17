@@ -104,7 +104,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             $releaseInfo = Get-ReleaseInfo $tag
             Ensure-InstallerAssetName -ReleaseInfo $releaseInfo -Installer $installer -ReleaseTag $tag
-            Write-Host "Release $tag already exists; verified the exact installer filename."
+            Write-Host "Release $tag already exists; verified the exact installer display label."
           }
           else {
             $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
