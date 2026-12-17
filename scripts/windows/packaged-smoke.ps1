@@ -26,17 +26,16 @@ public static class DashWindowNative {
 }
 "@
 
-$testRoot = Join-Path $env:RUNNER_TEMP "dash-packaged-smoke"
-$appDataRoot = Join-Path $testRoot "AppData"
-$localAppDataRoot = Join-Path $testRoot "LocalAppData"
+$runnerAppData = $env:APPDATA
+$runnerLocalAppData = $env:LOCALAPPDATA
+$appDataRoot = $runnerAppData
+$localAppDataRoot = $runnerLocalAppData
 $userDataPath = Join-Path $appDataRoot "dash-desktop-pet"
 $installPath = Join-Path $localAppDataRoot "Programs\Dash"
 $appExe = Join-Path $installPath "Dash.exe"
 $script:cdpId = 0
 $script:socket = $null
 $script:appProcess = $null
-$runnerAppData = $env:APPDATA
-$runnerLocalAppData = $env:LOCALAPPDATA
 
 function Assert-True([bool]$Condition, [string]$Message) {
   if (-not $Condition) { throw "PACKAGED SMOKE FAILED: $Message" }
