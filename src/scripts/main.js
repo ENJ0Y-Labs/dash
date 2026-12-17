@@ -110,7 +110,7 @@ async function initializeDash() {
     // Warm every approved local frame before it is needed. The current image
     // remains visible while a requested frame is decoded, avoiding blank swaps.
     void renderer.preloadFrames(allFrames);
-  
+
     controller = createAnimationController({
       definitions: animationDefinitions,
       initialState: "sleep",
@@ -119,7 +119,7 @@ async function initializeDash() {
         if (activity !== null && activity !== personalityCoordinator.getActivity()) {
           personalityCoordinator.setActivity(activity, window.dash.getActiveTimestamp());
         }
-  
+
         if (state !== "walk" && state !== "sleep" && state !== "idle") roaming.pause("animation");
         personalityBehaviourController?.handleAnimationStateChange(state);
       },
@@ -163,21 +163,21 @@ async function initializeDash() {
       onFeed: (event) => { personalityBehaviourController.manualActivity("feeding"); return personalityCoordinator.applyAction(event); },
       getTimestamp: () => window.dash.getActiveTimestamp()
     });
-  
+
     if (typeof window.dash.onPowerStateChanged !== "function") throw new Error("The desktop bridge must provide onPowerStateChanged");
     removePowerStateListener = window.dash.onPowerStateChanged(handlePowerStateChanged);
     personalityScheduler.start();
-  
+
     removeRoamingVisibilityListener = window.dash.onRoamingVisibilityChanged((hidden) => {
       if (hidden) controller.pause();
       else controller.resume();
     });
-  
+
     // Observable startup state for the Windows smoke test; no renderer API is
     // exposed to the page or to untrusted content.
     documentRoot.dataset.dashBehaviourStatus = "initialized";
     documentRoot.dataset.dashAnimationStatus = "initialized";
-  
+
     window.addEventListener("pagehide", () => {
       removeRoamingVisibilityListener?.();
       destroyPersonalityCoordinator();
