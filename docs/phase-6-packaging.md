@@ -27,7 +27,7 @@ Keep `package.json`, `package-lock.json`, installer metadata, Git tag and GitHub
 
 ## Install
 
-Run `Dash Setup 0.1.0.exe` and follow the NSIS wizard. The default is a per-user installation under `%LOCALAPPDATA%\\Programs\\Dash`. The installer offers a custom install directory and creates Start Menu and desktop shortcuts. Administrator elevation and per-machine installation are not required.
+Run `Dash Setup 0.1.0.exe` and follow the NSIS wizard. The default is a per-user installation under `%LOCALAPPDATA%\Programs\Dash`. The installer offers a custom install directory and creates Start Menu and desktop shortcuts. Administrator elevation and per-machine installation are not required.
 
 Windows may display an unknown-publisher or SmartScreen warning until the executable is signed with a trusted code-signing certificate. The current pipeline does not claim code signing.
 
@@ -38,7 +38,7 @@ Uninstall Dash from Windows Settings or the Start Menu uninstall entry. The inst
 The previous Electron package name was `dash-desktop-pet`. Before branding the executable as Dash, the main process explicitly fixes Electron's user-data path to:
 
 ```text
-%APPDATA%\\dash-desktop-pet
+%APPDATA%\dash-desktop-pet
 ```
 
 This preserves Phase 5's existing `personality-state.json` and `personality-state.backup.json` files. Do not rename, delete or overwrite these files as part of packaging. Backup recovery, schema validation, atomic replacement and shutdown flushing remain owned by the existing persistence service.
@@ -104,7 +104,7 @@ Verified on the Phase 6 pull-request head `784fc552a795aab02ece88f161f1c8043dada
 - Workflow artifact: [dash-windows-package](https://github.com/ENJ0Y-Labs/dash/actions/runs/50010474330/artifacts/17094424310), **126,901,534 bytes** (ZIP containing installer and test outputs).
 - Installer is unsigned; Electron Builder explicitly skipped code signing because no certificate is configured.
 
-The workflow ran on the disposable Windows runner and used its real `%APPDATA%\\dash-desktop-pet` roaming profile to verify the product's legacy path. The test did not alter a user's personal Windows profile. The post-merge release workflow will create `v0.1.0` on the verified `main` commit and publish the installer. The exact final `main` SHA and release URL are recorded in the delivery report.
+The workflow ran on the disposable Windows runner and used its real `%APPDATA%\dash-desktop-pet` roaming profile to verify the product's legacy path. The test did not alter a user's personal Windows profile. The post-merge release workflow will create `v0.1.0` on the verified `main` commit and publish the installer. The exact final `main` SHA and release URL are recorded in the delivery report.
 
 ### Physical Windows checks still requiring human observation
 
