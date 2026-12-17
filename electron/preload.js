@@ -79,20 +79,24 @@ function loadPersonalityState() {
     try {
       const prototype = Object.getPrototypeOf(snapshot);
       const keys = Reflect.ownKeys(snapshot);
+      const stateDescriptor = Object.getOwnPropertyDescriptor(snapshot, "state");
+      const writableDescriptor = Object.getOwnPropertyDescriptor(snapshot, "writable");
       if ((prototype !== Object.prototype && prototype !== null) ||
           keys.length !== 2 || !keys.includes("state") || !keys.includes("writable") ||
-          typeof snapshot.writable !== "boolean" ||
-          !Object.hasOwn(Object.getOwnPropertyDescriptor(snapshot, "writable") ?? {}, "value") ||
-          !isValidPersonalitySnapshot(snapshot.state)) {
+          stateDescriptor?.enumerable !== true || !Object.hasOwn(stateDescriptor, "value") ||
+          writableDescriptor?.enumerable !== true || !Object.hasOwn(writableDescriptor, "value") ||
+          typeof writableDescriptor.value !== "boolean" ||
+          !isValidPersonalitySnapshot(stateDescriptor.value)) {
         return null;
       }
+      const state = stateDescriptor.value;
       return Object.freeze({
         state: Object.freeze({
-          energy: snapshot.state.energy,
-          hunger: snapshot.state.hunger,
-          happiness: snapshot.state.happiness
+          energy: state.energy,
+          hunger: state.hunger,
+          happiness: state.happiness
         }),
-        writable: snapshot.writable
+        writable: writableDescriptor.value
       });
     } catch {
       return null;
