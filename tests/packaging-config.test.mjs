@@ -1,0 +1,42 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+test("application package and lockfile remain on the same SemVer release", async () => {
+  const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+  const lock = JSON.parse(await readFile(path.join(root, "package-lock.json"), "utf8"));
+  assert.equal(pkg.version, "0.1.0");
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
+  assert.equal(pkg.name, "dash-desktop-pet");
+  assert.equal(pkg.productName, "Dash");
+});
+
+test("Windows packaging targets a per-user x64 NSIS installer with ASAR", async () => {
+  const config = await readFile(path.join(root, "electron-builder.yml"), "utf8");
+  for (const expected of [
+    "appId: com.enj0ylabs.dash",
+    "productName: Dash",
+    "asar: true",
+    "target: nsis",
+    "x64",
+    "oneClick: false",
+    "perMachine: false",
+    "allowToChangeInstallationDirectory: true",
+    "createDesktopShortcut: true",
+    "createStartMenuShortcut: true",
+    "deleteAppDataOnUninstall: false",
+    'artifactName: "Dash Setup ${version}.${ext}"'
+  ]) {
+    assert.ok(config.includes(expected), `Missing packaging setting: ${expected}`);
+  }
+  assert.ok(config.includes("electron/**/*"));
+  assert.ok(config.includes("src/**/*"));
+  assert.ok(config.includes("!tests/**"));
+  assert.ok(config.includes("!.github/**"));
+  assert.ok(config.includes("!docs/**"));
+});
