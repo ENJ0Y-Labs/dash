@@ -3,6 +3,7 @@ const DOCUMENT_KEYS = Object.freeze(["schemaVersion", "revision", "savedAt", "st
 const DOCUMENT_KEYS_WITH_POSITION = Object.freeze([...DOCUMENT_KEYS, "windowPosition"]);
 const STATE_KEYS = Object.freeze(["energy", "hunger", "happiness"]);
 const UTC_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const MAX_WINDOW_POSITION_COORDINATE = 1_000_000;
 
 function readDataRecord(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
@@ -117,7 +118,9 @@ function validatePersonalityStateDocument(value) {
   let windowPosition = null;
   if (hasWindowPosition && record.windowPosition !== null) {
     const position = readExactRecord(record.windowPosition, ["x", "y"]);
-    if (!position || !Number.isSafeInteger(position.x) || !Number.isSafeInteger(position.y)) {
+    if (!position || !Number.isSafeInteger(position.x) || !Number.isSafeInteger(position.y) ||
+        Math.abs(position.x) > MAX_WINDOW_POSITION_COORDINATE ||
+        Math.abs(position.y) > MAX_WINDOW_POSITION_COORDINATE) {
       return Object.freeze({ status: "invalid", reason: "invalid-window-position" });
     }
     windowPosition = position;
