@@ -47,7 +47,7 @@ This preserves Phase 5's existing `personality-state.json` and `personality-stat
 
 The NSIS installer uses the stable application ID and product name so subsequent builds install over the existing per-user application. Saved data is outside the installation directory and is not removed by upgrades or uninstall.
 
-Windows CI installs 0.1.0, writes controlled test values and a manual window position into an isolated profile, verifies restoration after a fresh process, then installs a test-only 0.1.1 build over 0.1.0 and verifies the same values again. The 0.1.1 fixture is not published as a release.
+Windows CI installs 0.1.0, writes controlled test values and a manual window position into the disposable Windows runner's real roaming profile, verifies restoration after a fresh process, then installs a test-only 0.1.1 build over 0.1.0 and verifies the same values again. The 0.1.1 fixture is not published as a release.
 
 ## Build from source
 
@@ -74,7 +74,7 @@ The icon-generation script fits the approved `docs/assets/dash-character-referen
 
 ## Packaged-runtime verification
 
-The Windows workflow runs the existing focused regression tests, full test suite, dependency audit, whitespace check and Electron development smoke test. It then builds the installer, installs it into an isolated CI profile, and connects to the installed renderer through Chromium's local DevTools Protocol.
+The Windows workflow runs the existing focused regression tests, full test suite, dependency audit, whitespace check and Electron development smoke test. It then builds the installer, installs it into the disposable Windows runner's real roaming profile, and connects to the installed renderer through Chromium's local DevTools Protocol.
 
 The packaged-runtime check verifies the renderer, character asset, `app://dash/` protocol, CSP, frozen preload bridge, absence of Node.js globals, persistence writes, fresh-process restoration of Energy/Hunger/Happiness, and restoration of the manually selected window position. It verifies clean shutdown and no remaining app/renderer processes. It then installs a test-only 0.1.1 build over 0.1.0 and repeats the persistence checks.
 
