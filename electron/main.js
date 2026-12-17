@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, protocol, screen, powerMonitor } = require(
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {
+  clampWindowPosition,
   createWindowDragController,
   isTrustedDashSender
 } = require("./window-dragging.cjs");
@@ -149,7 +150,23 @@ async function registerAppProtocol() {
   protocol.handle("app", handleAppRequest);
 }
 
-function getInitialPosition() {
+function getInitialPosition(savedPosition = null) {
+  if (savedPosition &&
+      Number.isSafeInteger(savedPosition.x) &&
+      Number.isSafeInteger(savedPosition.y)) {
+    const center = {
+      x: savedPosition.x + WINDOW_WIDTH / 2,
+      y: savedPosition.y + WINDOW_HEIGHT / 2
+    };
+    const display = screen.getDisplayNearestPoint(center) ?? screen.getPrimaryDisplay();
+    return clampWindowPosition({
+      x: savedPosition.x,
+      y: savedPosition.y,
+      width: WINDOW_WIDTH,
+      height: WINDOW_HEIGHT
+    }, display.workArea);
+  }
+
   const { x, y, width, height } = screen.getPrimaryDisplay().workArea;
   return {
     x: Math.round(x + width - WINDOW_WIDTH - SCREEN_MARGIN),
@@ -180,8 +197,17 @@ function handleWindowDragMove(event, ...args) {
 }
 
 function handleWindowDragEnd(event, ...args) {
-  if (!isCurrentTrustedSender(event, args)) return;
-  windowDragController?.end();
+  if (!isCurrentTrustedSender(event, args) || !mainWindow ||
+      mainWindow.isDestroyed() || !windowDragController) return;
+  windowDragController.end();
+  const [x, y] = mainWindow.getPosition();
+  void personalityPersistence?.saveWindowPosition({ x, y }).then((result) => {
+    if (result?.status !== "saved") {
+      console.error("Dash window position save was not confirmed:", result?.status ?? "unknown");
+    }
+  }).catch((error) => {
+    console.error("Dash window position save failed:", error);
+  });
   windowRoamingController?.resume("drag");
 }
 
@@ -304,7 +330,8 @@ if (DRAG_DIAGNOSTICS_ENABLED) {
 }
 
 function createWindow() {
-  const { x, y } = getInitialPosition();
+  const savedPosition = personalityPersistence?.getSnapshot().windowPosition ?? null;
+  const { x, y } = getInitialPosition(savedPosition);
   mainWindow = new BrowserWindow({
     width: WINDOW_WIDTH,
     height: WINDOW_HEIGHT,
