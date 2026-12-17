@@ -31,6 +31,7 @@ $runnerLocalAppData = $env:LOCALAPPDATA
 $appDataRoot = $runnerAppData
 $localAppDataRoot = $runnerLocalAppData
 $userDataPath = Join-Path $appDataRoot "dash-desktop-pet"
+$testRoot = $userDataPath
 $installPath = Join-Path $localAppDataRoot "Programs\Dash"
 $appExe = Join-Path $installPath "Dash.exe"
 $script:cdpId = 0
