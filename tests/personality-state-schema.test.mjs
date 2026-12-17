@@ -53,6 +53,7 @@ test("rejects malformed, fractional, unsafe, or extended window positions", () =
     { x: "1", y: 2 },
     { x: 1, y: NaN },
     { x: 1, y: Number.MAX_SAFE_INTEGER + 1 },
+    { x: 1_000_001, y: 2 },
     { x: 1, y: 2, displayId: "display-1" }
   ]) {
     assert.equal(validatePersonalityStateDocument({
