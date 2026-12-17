@@ -5,5 +5,11 @@
   "description": "Pinned build-time toolchain for packaging Dash.",
   "devDependencies": {
     "electron-builder": "26.18.1"
+  },
+  "overrides": {
+    "glob": "14.0.9",
+    "minimatch": "11.0.13",
+    "semver": "7.8.6",
+    "tar": "8.0.2"
   }
 }
