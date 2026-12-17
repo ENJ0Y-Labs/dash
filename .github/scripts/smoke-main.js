@@ -380,7 +380,7 @@ async function run() {
       reversalPrevented: reversal.defaultPrevented,
       happiness: document.querySelector('[data-personality-value="happiness"]')?.textContent ?? ""
     };
-  })())`));
+  })()`));
   const autosavedPetting = await waitFor(() => {
     try {
       const document = JSON.parse(fs.readFileSync(
