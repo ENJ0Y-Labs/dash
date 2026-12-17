@@ -94,6 +94,15 @@ function Start-PackagedDash {
   $script:socket.ConnectAsync([Uri]$target.webSocketDebuggerUrl, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
   [void](Invoke-Cdp "Runtime.enable" @{})
   [void](Invoke-Cdp "Page.enable" @{})
+  $ready = $false
+  $readyDeadline = (Get-Date).AddSeconds(20)
+  while ((Get-Date) -lt $readyDeadline -and -not $ready) {
+    try {
+      $ready = Invoke-Renderer 'document.readyState === "complete" && typeof window.dash === "object" && (()=>{const i=document.querySelector(".pet-image");return !!i&&i.complete&&i.naturalWidth>0})()'
+    } catch { }
+    if (-not $ready) { Start-Sleep -Milliseconds 200 }
+  }
+  Assert-True ($ready -eq $true) "Packaged renderer, preload bridge and character image are ready"
 }
 
 function Stop-PackagedDash {
@@ -146,6 +155,12 @@ try {
   $env:LOCALAPPDATA = $localAppDataRoot
 
   Install-Dash $InstallerPath
+  $startMenuRoot = Join-Path $appDataRoot "Microsoft\Windows\Start Menu\Programs"
+  $startMenuShortcut = Get-ChildItem -Path $startMenuRoot -Filter "Dash.lnk" -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+  $desktopShortcut = Join-Path $env:USERPROFILE "Desktop\Dash.lnk"
+  Assert-True ([bool]$startMenuShortcut) "Start Menu shortcut was created"
+  Assert-True (Test-Path -LiteralPath $desktopShortcut) "Desktop shortcut was created"
+
   Start-PackagedDash
 
   $initial = Invoke-Renderer 'JSON.stringify({title:document.title,imageLoaded:(()=>{const i=document.querySelector(".pet-image");return !!i&&i.complete&&i.naturalWidth>0})(),bridge:typeof window.dash,bridgeFrozen:Object.isFrozen(window.dash),bridgeKeys:Object.keys(window.dash).length,nodeAccess:[typeof require,typeof process,typeof module],csp:document.querySelector("meta[http-equiv=\"Content-Security-Policy\"]")?.content||""})' | ConvertFrom-Json
