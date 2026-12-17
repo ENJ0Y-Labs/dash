@@ -36,6 +36,7 @@ $script:cdpId = 0
 $script:socket = $null
 $script:appProcess = $null
 $runnerAppData = $env:APPDATA
+$runnerLocalAppData = $env:LOCALAPPDATA
 
 function Assert-True([bool]$Condition, [string]$Message) {
   if (-not $Condition) { throw "PACKAGED SMOKE FAILED: $Message" }
@@ -47,7 +48,43 @@ function Install-Dash([string]$Path) {
   Assert-True (Test-Path -LiteralPath $installer -PathType Leaf) "Installer exists: $installer"
   $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
   Assert-True ($install.ExitCode -eq 0) "NSIS installer completed with exit code $($install.ExitCode)"
-  Assert-True (Test-Path -LiteralPath $appExe -PathType Leaf) "Per-user Dash.exe installed"
+
+  # NSIS resolves Windows known folders independently of process environment
+  # overrides on some runner images. Check both the isolated and real per-user
+  # LocalAppData roots, then use the uninstall registry as a final locator.
+  $programRoots = @(
+    (Join-Path $localAppDataRoot "Programs"),
+    (Join-Path $runnerLocalAppData "Programs")
+  ) | Select-Object -Unique
+  $installedExe = $null
+  foreach ($root in $programRoots) {
+    $candidate = Join-Path $root "Dash\Dash.exe"
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+      $installedExe = Get-Item -LiteralPath $candidate
+      break
+    }
+  }
+
+  if (-not $installedExe) {
+    $uninstallRoot = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
+    $entry = Get-ChildItem -LiteralPath $uninstallRoot -ErrorAction SilentlyContinue |
+      ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue } |
+      Where-Object { $_.DisplayName -eq "Dash" -and $_.InstallLocation } |
+      Select-Object -First 1
+    if ($entry) {
+      $candidate = Join-Path $entry.InstallLocation "Dash.exe"
+      if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        $installedExe = Get-Item -LiteralPath $candidate
+      }
+    }
+  }
+
+  if (-not $installedExe) {
+    throw "NSIS reported success but Dash.exe was not found in either per-user Programs directory or the uninstall registry."
+  }
+  $script:appExe = $installedExe.FullName
+  $script:installPath = Split-Path -Parent $script:appExe
+  Assert-True (Test-Path -LiteralPath $script:appExe -PathType Leaf) "Per-user Dash.exe located at $script:appExe"
 }
 
 function Invoke-Cdp([string]$Method, [hashtable]$Params) {
