@@ -90,7 +90,7 @@ Do not publish a release from a feature branch. Do not claim a signed installer 
 
 ## Verification record
 
-Verified on the Phase 6 pull-request head `784fc552a795aab02ece88f161f1c8043dada510` by [Windows workflow run #317](https://github.com/ENJ0Y-Labs/dash/actions/runs/50010474330):
+Verified on the Phase 6 pull-request head `68ab632088a271cd7c900156b448d45978517d22` by [Windows workflow run #330](https://github.com/ENJ0Y-Labs/dash/actions/runs/50011464594):
 
 - `npm ci`: passed.
 - Focused regression suites: passed.
@@ -100,11 +100,11 @@ Verified on the Phase 6 pull-request head `784fc552a795aab02ece88f161f1c8043dada
 - `git diff --check`: passed.
 - Existing Windows Electron smoke: **85 passed, 0 failed, 0 known gaps, 4 physical-desktop skips, 5 informational**.
 - Packaged-runtime verification: **55 assertions passed**. Installer install, launch, renderer and ASAR asset loading, preload bridge, restrictive CSP, persistence write, fresh-process restart, manual window-position restoration, 0.1.0-to-0.1.1 upgrade, uninstall data retention and process cleanup all passed.
-- Installer: `Dash Setup 0.1.0.exe`, **126,564,180 bytes**.
-- Workflow artifact: [dash-windows-package](https://github.com/ENJ0Y-Labs/dash/actions/runs/50010474330/artifacts/17094424310), **126,901,534 bytes** (ZIP containing installer and test outputs).
+- Installer: `Dash Setup 0.1.0.exe`, **126,564,196 bytes**.
+- Workflow artifact: [dash-windows-package](https://github.com/ENJ0Y-Labs/dash/actions/runs/50011464594/artifacts/17095447370), **126,898,566 bytes** (ZIP containing installer and test outputs).
 - Installer is unsigned; Electron Builder explicitly skipped code signing because no certificate is configured.
 
-The workflow ran on the disposable Windows runner and used its real `%APPDATA%\dash-desktop-pet` roaming profile to verify the product's legacy path. The test did not alter a user's personal Windows profile. The post-merge release workflow will create `v0.1.0` on the verified `main` commit and publish the installer. The exact final `main` SHA and release URL are recorded in the delivery report.
+The workflow ran on the disposable Windows runner and used its real `%APPDATA%\dash-desktop-pet` roaming profile to verify the product's legacy path. The test did not alter a user's personal Windows profile. The post-merge release workflow creates `v0.1.0` on the verified `main` commit and publishes the installer. The exact final `main` SHA and release URL are recorded in the delivery report.
 
 ### Physical Windows checks still requiring human observation
 
