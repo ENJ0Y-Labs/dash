@@ -55,10 +55,14 @@ Requirements: Windows x64, Node.js 22.12 or later, npm and PowerShell 7.
 
 ```powershell
 npm ci
-npm ci --prefix tools/packaging
+Push-Location tools/packaging
+npm ci
+Pop-Location
 npm test
 npm audit
-npm audit --prefix tools/packaging
+Push-Location tools/packaging
+npm audit
+Pop-Location
 git diff --check
 ./scripts/windows/create-icon.ps1
 npm run build:win
