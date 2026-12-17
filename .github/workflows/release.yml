@@ -56,8 +56,8 @@ jobs:
 
           function Get-ReleaseInfo {
             param([string]$ReleaseTag)
-            $json = gh release view $ReleaseTag --json tagName,assets
-            if ($LASTEXITCODE -ne 0) { throw "Could not inspect release $ReleaseTag." }
+            $json = gh api "repos/ENJ0Y-Labs/dash/releases/tags/$ReleaseTag"
+            if ($LASTEXITCODE -ne 0) { throw "Could not inspect release $ReleaseTag through the GitHub REST API." }
             return ($json | ConvertFrom-Json)
           }
 
@@ -93,12 +93,16 @@ jobs:
 
             gh api --method PATCH "repos/ENJ0Y-Labs/dash/releases/assets/$($asset.id)" -f "name=$($Installer.Name)" | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "Could not normalize the release asset filename to $($Installer.Name)." }
+
+            $verifiedRelease = Get-ReleaseInfo $ReleaseTag
+            $verifiedAsset = $verifiedRelease.assets | Where-Object { $_.name -eq $Installer.Name -and $_.size -eq $Installer.Length } | Select-Object -First 1
+            if (-not $verifiedAsset) { throw "GitHub did not retain the exact installer filename $($Installer.Name)." }
           }
 
           $tag = "v0.1.0"
           $existingRelease = gh release view $tag --json tagName,assets 2>$null
           if ($LASTEXITCODE -eq 0) {
-            $releaseInfo = $existingRelease | ConvertFrom-Json
+            $releaseInfo = Get-ReleaseInfo $tag
             Ensure-InstallerAssetName -ReleaseInfo $releaseInfo -Installer $installer -ReleaseTag $tag
             Write-Host "Release $tag already exists; verified the exact installer filename."
           }
