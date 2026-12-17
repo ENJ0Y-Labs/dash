@@ -4,6 +4,28 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class DashWindowNative {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT {
+    public int Left;
+    public int Top;
+    public int Right;
+    public int Bottom;
+  }
+
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
+    int X, int Y, int cx, int cy, uint flags);
+
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+}
+"@
+
 $testRoot = Join-Path $env:RUNNER_TEMP "dash-packaged-smoke"
 $appDataRoot = Join-Path $testRoot "AppData"
 $localAppDataRoot = Join-Path $testRoot "LocalAppData"
@@ -106,12 +128,29 @@ function Start-PackagedDash {
   Assert-True ($ready -eq $true) "Packaged renderer, preload bridge and character image are ready"
 }
 
+function Get-DashWindowHandle {
+  $deadline = (Get-Date).AddSeconds(15)
+  while ((Get-Date) -lt $deadline) {
+    $process = Get-Process -Id $script:appProcess.Id -ErrorAction SilentlyContinue
+    if ($process -and $process.MainWindowHandle -ne 0) {
+      return [IntPtr]$process.MainWindowHandle
+    }
+    Start-Sleep -Milliseconds 200
+  }
+  throw "Could not obtain the installed Dash native window handle."
+}
+
+function Get-DashWindowRect {
+  $handle = Get-DashWindowHandle
+  $rect = [DashWindowNative+RECT]::new()
+  $ok = [DashWindowNative]::GetWindowRect($handle, [ref]$rect)
+  if (-not $ok) { throw "GetWindowRect failed with Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())." }
+  return $rect
+}
+
 function Stop-PackagedDash {
   if ($script:socket -and $script:socket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
-    try { [void](Invoke-Cdp "Browser.close" @{}) } catch { }
-    try {
-      $script:socket.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "smoke complete", [Threading.CancellationToken]::None).GetAwaiter().GetResult()
-    } catch { }
+    try { [void](Invoke-Renderer "window.dash.exitApp(); true") } catch { }
   }
   if ($script:appProcess -and -not $script:appProcess.HasExited) {
     if (-not $script:appProcess.WaitForExit(15000)) {
@@ -144,9 +183,8 @@ function Assert-RestoredState([string]$Stage) {
     [Math]::Abs($snapshot.state.happiness - 91.75) -lt 0.001
   ) "$Stage fresh process restored Energy, Hunger and Happiness"
 
-  $window = Invoke-Cdp "Browser.getWindowForTarget" @{}
-  $bounds = Invoke-Cdp "Browser.getWindowBounds" @{ windowId = $window.result.windowId }
-  Assert-True ($bounds.result.bounds.left -eq 140 -and $bounds.result.bounds.top -eq 160) "$Stage fresh process restored the manually selected window position"
+  $bounds = Get-DashWindowRect
+  Assert-True ($bounds.Left -eq 140 -and $bounds.Top -eq 160) "$Stage fresh process restored the manually selected window position"
   Stop-PackagedDash
 }
 
@@ -183,11 +221,9 @@ try {
   $save = Invoke-Renderer '(async()=>JSON.stringify(await window.dash.savePersonalityState({energy:63.25,hunger:12.5,happiness:91.75})))()' | ConvertFrom-Json
   Assert-True ($save.status -eq "saved") "Installed app saved a controlled personality snapshot"
 
-  $window = Invoke-Cdp "Browser.getWindowForTarget" @{}
-  [void](Invoke-Cdp "Browser.setWindowBounds" @{
-    windowId = $window.result.windowId
-    bounds = @{ left = 140; top = 160; width = 240; height = 260; windowState = "normal" }
-  })
+  $windowHandle = Get-DashWindowHandle
+  $positioned = [DashWindowNative]::SetWindowPos($windowHandle, [IntPtr]::Zero, 140, 160, 240, 260, 0x0014)
+  Assert-True ($positioned -eq $true) "Native Windows API moved the packaged Dash window to the test position"
   [void](Invoke-Renderer "window.dash.endWindowDrag(); true")
   Start-Sleep -Milliseconds 700
 
