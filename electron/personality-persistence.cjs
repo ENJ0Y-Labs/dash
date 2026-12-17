@@ -57,7 +57,6 @@ function createPersonalityPersistence({
   let primaryIsKnownGood = false;
   let primaryNeedsQuarantine = false;
   let backupExists = false;
-  let backupIsKnownGood = false;
   let backupNeedsQuarantine = false;
   let writesEnabled = true;
   let acceptingSaves = true;
@@ -183,7 +182,6 @@ function createPersonalityPersistence({
       }
       await fileSystem.rename(temporaryPath, backupPath);
       backupExists = true;
-      backupIsKnownGood = true;
       backupNeedsQuarantine = false;
     } catch (error) {
       if (quarantinePath) {
@@ -287,7 +285,6 @@ function createPersonalityPersistence({
 
       const backup = await readCandidate(backupPath);
       backupExists = backup.kind !== "missing";
-      backupIsKnownGood = backup.kind === "valid";
       backupNeedsQuarantine = backup.kind === "invalid";
 
       if (backup.kind === "error" || (backup.kind === "unsupported-version" && backup.future)) {
@@ -306,7 +303,6 @@ function createPersonalityPersistence({
 
     const backup = await readCandidate(backupPath);
     backupExists = backup.kind !== "missing";
-    backupIsKnownGood = backup.kind === "valid";
     backupNeedsQuarantine = backup.kind === "invalid";
 
     if (backup.kind === "error") {
