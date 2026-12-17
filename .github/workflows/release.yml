@@ -1,0 +1,129 @@
+name: Publish Dash release
+
+on:
+  workflow_run:
+    workflows:
+      - Windows smoke test
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: dash-release-v0.1.0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the exact verified main commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Download the installer from the successful Windows workflow
+        uses: actions/download-artifact@v7
+        with:
+          name: dash-windows-package
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: release-assets
+
+      - name: Create the SemVer tag and publish the installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $package = Get-Content package.json -Raw | ConvertFrom-Json
+          if ($package.version -ne "0.1.0") {
+            throw "Expected release version 0.1.0, found $($package.version)."
+          }
+
+          $installer = Get-ChildItem -Path release-assets -Filter "Dash Setup 0.1.0.exe" -File -Recurse | Select-Object -First 1
+          if (-not $installer) {
+            throw "Dash Setup 0.1.0.exe was not present in the successful workflow artifact."
+          }
+
+          $tag = "v0.1.0"
+          $existingRelease = gh release view $tag --json tagName,assets 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $releaseInfo = $existingRelease | ConvertFrom-Json
+            $assetNames = @($releaseInfo.assets | ForEach-Object { $_.name })
+            if (-not ($assetNames -contains $installer.Name)) {
+              gh release upload $tag $installer.FullName --clobber
+              if ($LASTEXITCODE -ne 0) { throw "Could not attach the installer to the existing release." }
+            }
+            Write-Host "Release $tag already exists; verified the installer asset."
+          }
+          else {
+            $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
+            if (-not $remoteTag) {
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a $tag -m "Dash $tag" $env:VERIFIED_SHA
+              git push origin $tag
+              if ($LASTEXITCODE -ne 0) { throw "Could not push annotated tag $tag." }
+            }
+            else {
+              git fetch origin "refs/tags/$tag:refs/tags/$tag"
+              $tagCommit = git rev-list -n 1 $tag
+              if ($tagCommit.Trim() -ne $env:VERIFIED_SHA) {
+                throw "Existing $tag points to $tagCommit, not the verified main commit $env:VERIFIED_SHA."
+              }
+            }
+
+            $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $size = (Get-Item -LiteralPath $installer.FullName).Length
+            $notes = @"
+          # Dash 0.1.0
+
+          First installable Windows release of Dash.
+
+          - Windows x64 per-user NSIS installer.
+          - ASAR-packaged Electron application.
+          - Existing personality data retained in %APPDATA%\dash-desktop-pet.
+          - No automatic updates; uninstall does not delete saved personality data.
+          - Installer is currently unsigned; Windows may show a publisher or SmartScreen warning.
+
+          SHA-256: $hash
+          Size: $size bytes
+          Verified main commit: $env:VERIFIED_SHA
+          "@
+            Set-Content -Path release-notes.md -Value $notes -Encoding utf8
+            gh release create $tag $installer.FullName --verify-tag --title "Dash 0.1.0" --notes-file release-notes.md --latest
+            if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation failed." }
+
+            "Installer: $($installer.Name)" | Add-Content $env:GITHUB_STEP_SUMMARY
+            "Size: $size bytes" | Add-Content $env:GITHUB_STEP_SUMMARY
+            "SHA-256: $hash" | Add-Content $env:GITHUB_STEP_SUMMARY
+            "Tag: $tag" | Add-Content $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Delete the merged Phase 6 feature branch
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $state = gh pr view 27 --json state --jq ".state"
+          if ($LASTEXITCODE -ne 0) { throw "Could not verify the Phase 6 pull request state." }
+          if ($state.Trim() -ne "MERGED") {
+            Write-Host "PR #27 is not merged; keeping its feature branch."
+            exit 0
+          }
+          $branch = git ls-remote --heads origin "feature/phase-6-windows-packaging"
+          if ($branch) {
+            gh api --method DELETE repos/ENJ0Y-Labs/dash/git/refs/heads/feature/phase-6-windows-packaging
+            if ($LASTEXITCODE -ne 0) { throw "Could not delete the merged Phase 6 feature branch." }
+          }
+          Write-Host "Merged Phase 6 feature branch cleanup complete."
