@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposal only. No Phase 5 implementation is included in this change.**
+**Approved implementation in progress on `feature/phase-5-persistence`; not yet merged.** The design below remains the scope boundary. Full repository verification and the Windows restart workflow are still pending.
 
 Phase Four has been integrated through [PR #23](https://github.com/ENJ0Y-Labs/dash/pull/23). This proposal follows the project roadmap's Phase 5 objective: Dash should remember its personality state after an application restart.
 
@@ -45,7 +45,21 @@ The implementation review at the Phase 5 planning baseline found:
 - The main process owns the active-time publisher and currently handles power-state cleanup and optional diagnostic-log queue flushing in its existing `before-quit` lifecycle. Persistence must be integrated into that lifecycle rather than registering a competing shutdown flow.
 - The current BrowserWindow security baseline remains `contextIsolation: true`, `nodeIntegration: false`, and `sandbox: true`, with the trusted `app://dash/index.html` renderer origin. Phase 5 must preserve those settings and the existing sender-validation rules.
 
-These findings confirm that Phase 5 is a new, narrowly scoped persistence service, not an extension of an existing general-purpose storage layer.
+These findings confirmed that Phase 5 needed a new, narrowly scoped persistence service, not an extension of an existing general-purpose storage layer.
+
+## 1B. Implemented architecture (current branch)
+
+The implementation now follows that boundary:
+
+- `electron/personality-state-schema.cjs` defines the strict version-1 document contract.
+- `electron/personality-persistence.cjs` owns local file loading, backup recovery, atomic replacement, serialized saves and shutdown flushing. The production directory is supplied only by the main process through `app.getPath("userData")`.
+- `electron/personality-persistence-ipc.cjs` registers two fixed request/response channels and validates the trusted top-level renderer through the existing sender-validation function.
+- `electron/preload.js` exposes only `loadPersonalityState()` and `savePersonalityState(snapshot)`; it does not expose filesystem access or paths.
+- `electron/main.js` loads the service before creating the window and joins its flush to the existing idempotent `before-quit` lifecycle.
+- `src/scripts/personality/personality-coordinator.mjs` accepts an optional validated initial state. The renderer loads before constructing the coordinator and saves only when one of the three need values changes.
+- The existing scheduler and behaviour controller remain in place. Restart activity is reconstructed as sleeping with a fresh active monotonic timestamp. No closed-app time is applied.
+
+No additional existing user-facing preference was found that warrants persistence. The only durable application state in this phase is Energy, Hunger and Happiness. Unknown legacy schema data is not guessed or silently migrated; it is preserved for diagnosis. There is no previously deployed persistence schema to migrate. Future schema changes must add explicit, tested migration functions before older versions are accepted.
 
 ## 2. Proposed architecture
 
@@ -309,6 +323,6 @@ Phase 5 is complete only when:
 - Shutdown flushes accepted saves without duplicate quit handling.
 - Full regression, dependency audit, whitespace checks and Windows restart smoke pass.
 
-## 10. Explicit approval boundary
+## 10. Approval and remaining verification
 
-This document is a design proposal, not implementation authorization. No persistence module, file format, IPC capability, coordinator change, autosave path, migration, or shutdown change should be implemented until the Phase 5 scope is separately approved.
+The user approved Phase 5 implementation on 2026-12-17. Implementation is isolated on `feature/phase-5-persistence`; `main` has not been modified. The focused Phase 5 schema, storage, IPC, coordinator and runtime tests currently pass locally. The full `npm test`, `npm audit`, `git diff --check`, and Windows Electron restart workflow must still pass on the pull request. Do not merge until those checks and the review are complete.
