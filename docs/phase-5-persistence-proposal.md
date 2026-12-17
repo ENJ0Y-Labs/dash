@@ -59,7 +59,7 @@ The implementation now follows that boundary:
 - `src/scripts/personality/personality-coordinator.mjs` accepts an optional validated initial state. The renderer loads before constructing the coordinator and saves only when one of the three need values changes.
 - The existing scheduler and behaviour controller remain in place. Restart activity is reconstructed as sleeping with a fresh active monotonic timestamp. No closed-app time is applied.
 
-No additional existing user-facing preference was found that warrants persistence. The only durable application state in this phase is Energy, Hunger and Happiness. Unknown legacy schema data is not guessed or silently migrated; it is preserved for diagnosis. There is no previously deployed persistence schema to migrate. Future schema changes must add explicit, tested migration functions before older versions are accepted.
+No additional existing user-facing preference was found that warrants persistence. The durable application state in this phase is Energy, Hunger, Happiness, and the last manually selected window position. Window position is captured only when a trusted manual drag ends; autonomous roaming coordinates are deliberately not saved. Startup clamps a saved position to the nearest current display work area. Unknown legacy schema data is not guessed or silently migrated; it is preserved for diagnosis. There is no previously deployed persistence schema to migrate. Future schema changes must add explicit, tested migration functions before older versions are accepted.
 
 ## 2. Proposed architecture
 
