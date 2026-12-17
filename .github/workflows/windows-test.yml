@@ -159,12 +159,12 @@ jobs:
         shell: pwsh
         run: |
           npm version 0.1.1 --no-git-tag-version
-          npm run build:win -- --config.directories.output=dist-upgrade
+          npm run build:win
           git checkout -- package.json package-lock.json
 
       - name: Install, launch, restart and upgrade the packaged application
         shell: pwsh
-        run: ./scripts/windows/packaged-smoke.ps1 -InstallerPath "dist/Dash Setup 0.1.0.exe" -UpgradeInstallerPath "dist-upgrade/Dash Setup 0.1.1.exe"
+        run: ./scripts/windows/packaged-smoke.ps1 -InstallerPath "dist/Dash Setup 0.1.0.exe" -UpgradeInstallerPath "dist/Dash Setup 0.1.1.exe"
 
       - name: Upload test results, logs and installer
         if: always()
