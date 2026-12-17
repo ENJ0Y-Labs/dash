@@ -14,6 +14,7 @@ test("application package and lockfile remain on the same SemVer release", async
   assert.equal(lock.packages[""].version, pkg.version);
   assert.equal(pkg.name, "dash-desktop-pet");
   assert.equal(pkg.productName, "Dash");
+  assert.equal(pkg.author, "ENJ0Y-Labs");
   assert.equal(pkg.scripts["build:win"], "node scripts/windows/build-installer.cjs");
 
   const toolchain = JSON.parse(await readFile(path.join(root, "tools/packaging/package.json"), "utf8"));
