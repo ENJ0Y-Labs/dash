@@ -26,7 +26,7 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 - Validate every IPC message in the main process, including the exact trusted top-level `app://dash/index.html` sender and exact payload shape.
 - Keep filesystem and process-exit operations in the main process.
 - Preserve the custom `app://dash/` origin, restrictive CSP, and asset path validation.
-- Preserve the legacy `%APPDATA%\\dash-desktop-pet` user-data directory when changing product branding.
+- Preserve the legacy `%APPDATA%\dash-desktop-pet` user-data directory when changing product branding.
 - Do not enable automatic updates or delete user data during uninstall.
 - Keep development tools, tests, repository metadata and docs out of the packaged application.
 
