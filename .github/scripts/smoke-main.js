@@ -801,6 +801,15 @@ async function run() {
   record("topmost-over-apps", "Stays above other applications' windows", "SKIP", "needs real focus changes on a physical PC");
   record("dpi-taskbar", "Placement with your taskbar, monitor and DPI scaling", "SKIP", "runner display differs from your PC");
 
+  // Tell the driver it can launch the second instance now.
+  fs.writeFileSync(readyFile, "ready");
+
+  // ---- Single instance ----
+  const gotSecond = await waitFor(() => secondInstanceCount >= 1, 60000);
+  check("second-instance-event", "First instance received 'second-instance' from the second launch", gotSecond, `count=${secondInstanceCount}`);
+  await sleep(500);
+  check("single-window-after-second", "Still exactly one window after second launch", BrowserWindow.getAllWindows().length === 1);
+
   const persistenceSeed = await win.webContents.executeJavaScript(
     "window.dash.savePersonalityState({ energy: 63.25, hunger: 12.5, happiness: 91.75 })"
   );
@@ -810,15 +819,6 @@ async function run() {
     persistenceSeed?.status === "saved",
     JSON.stringify(persistenceSeed)
   );
-
-  // Tell the driver it can launch the second instance now.
-  fs.writeFileSync(readyFile, "ready");
-
-  // ---- Single instance ----
-  const gotSecond = await waitFor(() => secondInstanceCount >= 1, 60000);
-  check("second-instance-event", "First instance received 'second-instance' from the second launch", gotSecond, `count=${secondInstanceCount}`);
-  await sleep(500);
-  check("single-window-after-second", "Still exactly one window after second launch", BrowserWindow.getAllWindows().length === 1);
 
   // ---- Clean shutdown ----
   const closed = new Promise((resolve) => win.once("closed", () => resolve(true)));
