@@ -1,5 +1,6 @@
 const CURRENT_SCHEMA_VERSION = 1;
 const DOCUMENT_KEYS = Object.freeze(["schemaVersion", "revision", "savedAt", "state"]);
+const DOCUMENT_KEYS_WITH_POSITION = Object.freeze([...DOCUMENT_KEYS, "windowPosition"]);
 const STATE_KEYS = Object.freeze(["energy", "hunger", "happiness"]);
 const UTC_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
@@ -56,11 +57,15 @@ function freezeDocument(record) {
     hunger: record.state.hunger,
     happiness: record.state.happiness
   });
+  const windowPosition = record.windowPosition === null || record.windowPosition === undefined
+    ? null
+    : Object.freeze({ x: record.windowPosition.x, y: record.windowPosition.y });
   return Object.freeze({
     schemaVersion: CURRENT_SCHEMA_VERSION,
     revision: record.revision,
     savedAt: record.savedAt,
-    state
+    state,
+    windowPosition
   });
 }
 
@@ -81,8 +86,15 @@ function validatePersonalityStateDocument(value) {
     });
   }
 
-  const record = readExactRecord(value, DOCUMENT_KEYS);
+  const record = readDataRecord(value);
   if (!record) return Object.freeze({ status: "invalid", reason: "invalid-document-shape" });
+  const hasWindowPosition = Object.hasOwn(record, "windowPosition");
+  const expectedKeys = hasWindowPosition ? DOCUMENT_KEYS_WITH_POSITION : DOCUMENT_KEYS;
+  const actualKeys = Object.keys(record);
+  if (actualKeys.length !== expectedKeys.length ||
+      !expectedKeys.every((key) => Object.hasOwn(record, key))) {
+    return Object.freeze({ status: "invalid", reason: "invalid-document-shape" });
+  }
   if (record.schemaVersion !== CURRENT_SCHEMA_VERSION) {
     return Object.freeze({
       status: "unsupported-version",
@@ -102,9 +114,18 @@ function validatePersonalityStateDocument(value) {
     return Object.freeze({ status: "invalid", reason: "invalid-personality-state" });
   }
 
+  let windowPosition = null;
+  if (hasWindowPosition && record.windowPosition !== null) {
+    const position = readExactRecord(record.windowPosition, ["x", "y"]);
+    if (!position || !Number.isSafeInteger(position.x) || !Number.isSafeInteger(position.y)) {
+      return Object.freeze({ status: "invalid", reason: "invalid-window-position" });
+    }
+    windowPosition = position;
+  }
+
   return Object.freeze({
     status: "valid",
-    document: freezeDocument({ ...record, state })
+    document: freezeDocument({ ...record, state, windowPosition })
   });
 }
 
@@ -122,12 +143,13 @@ function parsePersonalityStateDocument(serialized) {
   return validatePersonalityStateDocument(value);
 }
 
-function createPersonalityStateDocument({ state, revision, savedAt } = {}) {
+function createPersonalityStateDocument({ state, revision, savedAt, windowPosition = null } = {}) {
   const result = validatePersonalityStateDocument({
     schemaVersion: CURRENT_SCHEMA_VERSION,
     revision,
     savedAt,
-    state
+    state,
+    windowPosition
   });
   if (result.status !== "valid") {
     throw new TypeError("Cannot create an invalid personality state document: " + result.reason);
