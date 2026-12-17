@@ -91,19 +91,26 @@ jobs:
       - name: Audit dependencies
         run: npm audit
 
-      - name: Audit the pinned Electron Builder toolchain
+      - name: Install and audit the locked Electron Builder toolchain
         shell: pwsh
         run: |
-          $auditDir = Join-Path $env:RUNNER_TEMP "dash-electron-builder-audit"
-          New-Item -ItemType Directory -Force -Path $auditDir | Out-Null
-          Push-Location $auditDir
-          npm init -y
+          New-Item -ItemType Directory -Force -Path test-output | Out-Null
+          if (Test-Path tools/packaging/package-lock.json) {
+            npm ci --prefix tools/packaging
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          else {
+            npm install --prefix tools/packaging
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            npm audit fix --prefix tools/packaging
+            if ($LASTEXITCODE -ne 0) {
+              Copy-Item tools/packaging/package-lock.json test-output/toolchain-package-lock.json -Force
+              exit $LASTEXITCODE
+            }
+          }
+          Copy-Item tools/packaging/package-lock.json test-output/toolchain-package-lock.json -Force
+          npm audit --prefix tools/packaging
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm install --package-lock-only --ignore-scripts --save-dev electron-builder@26.18.1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm audit
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Pop-Location
 
       - name: Show environment
         shell: pwsh
@@ -176,6 +183,7 @@ jobs:
           name: dash-windows-package
           path: |
             test-output/
+            tools/packaging/package-lock.json
             dist/Dash Setup 0.1.0.exe
           if-no-files-found: warn
           retention-days: 30
