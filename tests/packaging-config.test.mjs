@@ -65,7 +65,9 @@ test("release workflow preserves the exact installer filename on GitHub Releases
   assert.ok(workflow.includes('Replace(" ", ".")'));
   assert.ok(workflow.includes('gh api "repos/ENJ0Y-Labs/dash/releases/tags/$ReleaseTag"'));
   assert.ok(workflow.includes("gh api --method PATCH"));
-  assert.ok(workflow.includes("$verifiedAsset"));
+  assert.ok(workflow.includes('label=$($Installer.Name)'));
+  assert.ok(workflow.includes("$verifiedAsset.label -eq $Installer.Name"));
+  assert.ok(workflow.includes("GitHub normalizes spaces to periods"));
   assert.ok(workflow.includes('name=$($Installer.Name)'));
   assert.ok(workflow.includes("Dash Setup 0.1.0.exe"));
 });
