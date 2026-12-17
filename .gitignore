@@ -2,6 +2,8 @@
 node_modules/
 
 # Build and packaging output
+build/
+dist-upgrade/
 dist/
 out/
 release/

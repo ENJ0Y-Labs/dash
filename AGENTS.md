@@ -13,6 +13,9 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 - Preserve the cat's recognizable white, brown, orange, and dark markings and striped tail.
 - Keep generated sprites separate from the original design reference.
 - Do not claim physical desktop verification from CI results.
+- Keep package and lockfile versions synchronized.
+- Keep application SemVer independent of development phase numbers.
+- Never remove or migrate existing user-data files without a tested migration and explicit approval.
 
 ## Architecture and security
 - Electron main process owns native window lifecycle and privileged desktop integration.
@@ -23,6 +26,9 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 - Validate every IPC message in the main process, including the exact trusted top-level `app://dash/index.html` sender and exact payload shape.
 - Keep filesystem and process-exit operations in the main process.
 - Preserve the custom `app://dash/` origin, restrictive CSP, and asset path validation.
+- Preserve the legacy `%APPDATA%\dash-desktop-pet` user-data directory when changing product branding.
+- Do not enable automatic updates or delete user data during uninstall.
+- Keep development tools, tests, repository metadata and docs out of the packaged application.
 
 ## Current project status
 - Phase 3.1 secure window dragging and stable-DPI correction are integrated.
@@ -35,7 +41,8 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 - Phase 4.2.4 personality status presentation is complete and integrated through PR #19.
 - Phase 4.2.5 personality runtime integration coverage is complete and integrated through PR #20. It adds tests and Windows CI coverage only; see `docs/phase-4.2.5-runtime-integration.md`.
 - Phase 4.3 autonomous personality behaviour is integrated through PR #23 and documented in `docs/phase-4.3-personality-driven-behaviour.md`.
-- Phase 5 persistence is complete and merged into `main` through PR #25 (merge commit `85c624cedb7b7243afbabd806a7c7cea0ec12f68`). It restores Energy, Hunger and Happiness plus the last manually selected window position through a main-process JSON store; autonomous roaming, transient behaviour and clock state are reconstructed. See `docs/phase-5-persistence-proposal.md` and `docs/development-roadmap.md`. Phase 6 packaging is the next roadmap phase. Packaging and release work remain Phase 6 roadmap work.
+- Phase 5 persistence is complete and merged into `main` through PR #25 (merge commit `85c624cedb7b7243afbabd806a7c7cea0ec12f68`). It restores Energy, Hunger and Happiness plus the last manually selected window position through a main-process JSON store; autonomous roaming, transient behaviour and clock state are reconstructed. See `docs/phase-5-persistence-proposal.md` and `docs/development-roadmap.md`.
+- Phase 6 packaging is implemented and Windows-CI verified. Use Electron Builder with the NSIS x64 target, ASAR and the stable user-data path. Keep physical desktop checks separate from hosted CI claims. See `docs/phase-6-packaging.md`.
 
 ## Interaction constraints
 - Ordinary left-button dragging retains the six-CSS-pixel Euclidean threshold.
