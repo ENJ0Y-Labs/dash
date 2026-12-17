@@ -153,6 +153,48 @@ test("falls back to defaults while preserving corrupt primary and backup files",
   }
 });
 
+test("invalid persisted need values fall back to defaults and remain available for diagnosis", async () => {
+  const harness = await createHarness();
+  try {
+    const primaryPath = path.join(harness.userDataPath, "personality-state.json");
+    const invalid = JSON.stringify({
+      schemaVersion: 1,
+      revision: 8,
+      savedAt: timestamp,
+      state: { energy: 120, hunger: 20, happiness: 70 }
+    });
+    await fs.writeFile(primaryPath, invalid, "utf8");
+    const loaded = await harness.service.load();
+    assert.equal(loaded.status, "defaults-after-corruption");
+    assert.deepEqual(loaded.state, defaults);
+    assert.equal(await fs.readFile(primaryPath, "utf8"), invalid);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("an unknown legacy schema is not guessed or silently migrated", async () => {
+  const harness = await createHarness();
+  try {
+    const primaryPath = path.join(harness.userDataPath, "personality-state.json");
+    const legacy = JSON.stringify({
+      schemaVersion: 0,
+      state: { energy: 50, hunger: 50, happiness: 50 }
+    });
+    await fs.writeFile(primaryPath, legacy, "utf8");
+    const loaded = await harness.service.load();
+    assert.equal(loaded.status, "defaults-after-corruption");
+    assert.deepEqual(loaded.state, defaults);
+    assert.equal(await fs.readFile(primaryPath, "utf8"), legacy);
+    assert.equal((await harness.service.save({ energy: 70, hunger: 30, happiness: 80 })).status, "saved");
+    const quarantined = (await fs.readdir(harness.userDataPath)).filter(name => name.includes(".corrupt-"));
+    assert.equal(quarantined.length, 1);
+    assert.equal(await fs.readFile(quarantined[0] ? path.join(harness.userDataPath, quarantined[0]) : primaryPath, "utf8"), legacy);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("future primary schemas are preserved and disable writes", async () => {
   const harness = await createHarness();
   try {
