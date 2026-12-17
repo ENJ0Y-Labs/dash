@@ -1,0 +1,9 @@
+{
+  "name": "dash-packaging-toolchain",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pinned build-time toolchain for packaging Dash.",
+  "devDependencies": {
+    "electron-builder": "26.18.1"
+  }
+}
