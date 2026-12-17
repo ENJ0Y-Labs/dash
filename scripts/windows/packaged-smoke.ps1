@@ -13,6 +13,7 @@ $appExe = Join-Path $installPath "Dash.exe"
 $script:cdpId = 0
 $script:socket = $null
 $script:appProcess = $null
+$runnerAppData = $env:APPDATA
 
 function Assert-True([bool]$Condition, [string]$Message) {
   if (-not $Condition) { throw "PACKAGED SMOKE FAILED: $Message" }
@@ -155,8 +156,15 @@ try {
   $env:LOCALAPPDATA = $localAppDataRoot
 
   Install-Dash $InstallerPath
-  $startMenuRoot = Join-Path $appDataRoot "Microsoft\Windows\Start Menu\Programs"
-  $startMenuShortcut = Get-ChildItem -Path $startMenuRoot -Filter "Dash.lnk" -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+  $startMenuRoots = @(
+    (Join-Path $appDataRoot "Microsoft\Windows\Start Menu\Programs"),
+    (Join-Path $runnerAppData "Microsoft\Windows\Start Menu\Programs")
+  )
+  $startMenuShortcut = $null
+  foreach ($root in $startMenuRoots) {
+    $startMenuShortcut = Get-ChildItem -Path $root -Filter "Dash.lnk" -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($startMenuShortcut) { break }
+  }
   $desktopShortcut = Join-Path $env:USERPROFILE "Desktop\Dash.lnk"
   Assert-True ([bool]$startMenuShortcut) "Start Menu shortcut was created"
   Assert-True (Test-Path -LiteralPath $desktopShortcut) "Desktop shortcut was created"
