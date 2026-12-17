@@ -7,6 +7,8 @@ const {
 } = require("./window-dragging.cjs");
 const { isValidDragDiagnostic } = require("./drag-diagnostics.cjs");
 const { isTrustedNoPayloadAction } = require("./desktop-actions.cjs");
+const { createPersonalityPersistence } = require("./personality-persistence.cjs");
+const { registerPersonalityPersistenceIpc } = require("./personality-persistence-ipc.cjs");
 const { createWindowRoamingController } = require("./window-roaming.cjs");
 const { createPowerStatePublisher, createActiveTimestampRequestHandler } = require("./power-state-events.cjs");
 const {
@@ -46,10 +48,13 @@ let mainWindow = null;
 let contentRootRealPath = null;
 let diagnosticLogPath = null;
 let diagnosticWriteQueue = Promise.resolve();
-let diagnosticShutdownPending = false;
 let windowDragController = null;
 let windowRoamingController = null;
 let powerStatePublisher = null;
+let personalityPersistence = null;
+let removePersonalityPersistenceHandlers = null;
+let shutdownTask = null;
+let shutdownComplete = false;
 
 
 function response(status, message, headers = {}) {
@@ -421,6 +426,23 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     await registerAppProtocol();
+
+    const { createInitialPersonalityState } = await import("../src/scripts/personality/personality-engine.mjs");
+    personalityPersistence = createPersonalityPersistence({
+      userDataPath: app.getPath("userData"),
+      defaultState: createInitialPersonalityState()
+    });
+    const persistenceLoad = await personalityPersistence.load();
+    if (!["loaded", "missing", "recovered"].includes(persistenceLoad.status)) {
+      console.warn("Dash personality persistence startup:", persistenceLoad.status, persistenceLoad.reason ?? "");
+    }
+    removePersonalityPersistenceHandlers = registerPersonalityPersistenceIpc({
+      ipcMain,
+      persistence: personalityPersistence,
+      getMainWindow: () => mainWindow,
+      isTrustedSender: isTrustedDashSender
+    });
+
     powerStatePublisher = createPowerStatePublisher({ powerMonitor, getWebContents: () => mainWindow?.webContents ?? null });
     if (DRAG_DIAGNOSTICS_ENABLED) {
       await fs.mkdir(app.getPath("userData"), { recursive: true });
@@ -442,11 +464,36 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on("before-quit", (event) => {
+    if (shutdownComplete) return;
+
+    const needsPersistenceFlush = personalityPersistence !== null;
+    if (!needsPersistenceFlush && !DRAG_DIAGNOSTICS_ENABLED) {
+      powerStatePublisher?.destroy();
+      powerStatePublisher = null;
+      return;
+    }
+
+    event.preventDefault();
+    if (shutdownTask) return;
+
     powerStatePublisher?.destroy();
     powerStatePublisher = null;
-    if (!DRAG_DIAGNOSTICS_ENABLED || diagnosticShutdownPending) return;
-    event.preventDefault();
-    diagnosticShutdownPending = true;
-    diagnosticWriteQueue.finally(() => app.quit());
+
+    shutdownTask = (async () => {
+      if (personalityPersistence) {
+        const result = await personalityPersistence.shutdown();
+        if (result.status === "failed") {
+          console.error("Dash personality persistence shutdown flush failed.");
+        }
+      }
+      if (DRAG_DIAGNOSTICS_ENABLED) await diagnosticWriteQueue;
+    })().catch((error) => {
+      console.error("Dash shutdown flush failed:", error);
+    }).finally(() => {
+      removePersonalityPersistenceHandlers?.();
+      removePersonalityPersistenceHandlers = null;
+      shutdownComplete = true;
+      app.quit();
+    });
   });
 }
