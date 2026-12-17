@@ -63,7 +63,7 @@ test("saves and reloads the exact personality snapshot across service instances"
 
     const serialized = await fs.readFile(path.join(harness.userDataPath, "personality-state.json"), "utf8");
     const document = JSON.parse(serialized);
-    assert.deepEqual(Object.keys(document).sort(), ["revision", "savedAt", "schemaVersion", "state"]);
+    assert.deepEqual(Object.keys(document).sort(), ["revision", "savedAt", "schemaVersion", "state", "windowPosition"]);
     assert.deepEqual(document.state, { energy: 79.5, hunger: 20.25, happiness: 74.75 });
 
     const restarted = createPersonalityPersistence({
@@ -76,6 +76,50 @@ test("saves and reloads the exact personality snapshot across service instances"
     assert.equal(restored.status, "loaded");
     assert.deepEqual(restored.state, document.state);
     assert.equal(restored.revision, 1);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("saves and restores the manually selected window position across restarts", async () => {
+  const harness = await createHarness();
+  try {
+    await harness.service.load();
+    assert.deepEqual(await harness.service.saveWindowPosition({ x: -1920, y: 140 }), {
+      status: "saved",
+      revision: 1
+    });
+    assert.equal((await harness.service.save({
+      energy: 77,
+      hunger: 25,
+      happiness: 72
+    })).status, "saved");
+
+    const primaryPath = path.join(harness.userDataPath, "personality-state.json");
+    const document = JSON.parse(await fs.readFile(primaryPath, "utf8"));
+    assert.deepEqual(document.windowPosition, { x: -1920, y: 140 });
+
+    const restarted = createPersonalityPersistence({
+      userDataPath: harness.userDataPath,
+      defaultState: defaults,
+      now: () => timestamp,
+      logger: { error() {} }
+    });
+    const restored = await restarted.load();
+    assert.deepEqual(restored.windowPosition, { x: -1920, y: 140 });
+    assert.deepEqual(restored.state, { energy: 77, hunger: 25, happiness: 72 });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("rejects invalid window positions without changing the current durable snapshot", async () => {
+  const harness = await createHarness();
+  try {
+    await harness.service.load();
+    assert.equal((await harness.service.saveWindowPosition({ x: 1.25, y: 2 })).status, "invalid");
+    assert.equal((await harness.service.saveWindowPosition({ x: 1, y: 2, extra: true })).status, "invalid");
+    await assert.rejects(fs.access(path.join(harness.userDataPath, "personality-state.json")));
   } finally {
     await harness.cleanup();
   }
