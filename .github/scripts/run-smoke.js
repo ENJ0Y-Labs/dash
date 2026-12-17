@@ -116,16 +116,37 @@ async function main() {
     primaryTimedOut ? "still running 60s after window close" : `exit code ${primary.code}${primary.signal ? ` signal ${primary.signal}` : ""}`
   );
 
+  // Restart the real application with the same user-data directory. The
+  // dedicated harness verifies restoration inside the actual renderer.
+  const restart = launch("restart", [path.join(__dirname, "smoke-main.js"), ...baseArgs], {
+    DASH_SMOKE_RESTART: "1"
+  });
+  const restartTimedOut = await withTimeout(restart, 60000);
+  if (restartTimedOut) killTree(restart);
+  record(
+    "restart-process-exits",
+    "Fresh application process completes persistence restoration and exits cleanly",
+    !restartTimedOut && restart.code === 0 ? "PASS" : "FAIL",
+    restartTimedOut ? "still running after 60s" : `exit code ${restart.code}${restart.signal ? ` signal ${restart.signal}` : ""}`
+  );
+
   // Merge harness results.
   let primaryResults = { meta: {}, checks: [] };
+  let restartResults = { meta: {}, checks: [] };
   const resultsPath = path.join(outDir, "primary-results.json");
   if (fs.existsSync(resultsPath)) {
     primaryResults = JSON.parse(fs.readFileSync(resultsPath, "utf8"));
   } else {
     record("harness-results", "Harness wrote primary-results.json", "FAIL", "file missing");
   }
+  const restartResultsPath = path.join(outDir, "restart-results.json");
+  if (fs.existsSync(restartResultsPath)) {
+    restartResults = JSON.parse(fs.readFileSync(restartResultsPath, "utf8"));
+  } else {
+    record("restart-harness-results", "Restart harness wrote restart-results.json", "FAIL", "file missing");
+  }
 
-  const all = [...primaryResults.checks, ...driverChecks];
+  const all = [...primaryResults.checks, ...restartResults.checks, ...driverChecks];
   const counts = { PASS: 0, FAIL: 0, XFAIL: 0, SKIP: 0, INFO: 0 };
   for (const item of all) counts[item.status] = (counts[item.status] || 0) + 1;
 
