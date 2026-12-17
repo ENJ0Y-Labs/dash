@@ -4,7 +4,7 @@ A sleepy anime-style desktop cat companion for Windows.
 
 ## Installation
 
-Dash is packaged as a per-user Windows x64 NSIS installer. The first application release is version **0.1.0**. When published, download **Dash Setup 0.1.0.exe** from the [GitHub Releases page](https://github.com/ENJ0Y-Labs/dash/releases).
+Dash is packaged as a per-user Windows x64 NSIS installer. The first application release is **v0.1.0**. Download **Dash Setup 0.1.0.exe** from the [GitHub Releases page](https://github.com/ENJ0Y-Labs/dash/releases).
 
 The installer creates Start Menu and desktop shortcuts. It does not enable automatic updates. Uninstalling Dash does not remove saved personality data.
 
