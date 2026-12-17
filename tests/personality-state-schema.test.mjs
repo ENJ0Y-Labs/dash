@@ -24,10 +24,42 @@ test("validates and freezes the exact version 1 persistence document", () => {
     schemaVersion: 1,
     revision: 12,
     savedAt: "2026-12-16T19:30:00.000Z",
-    state: { energy: 80, hunger: 20, happiness: 70 }
+    state: { energy: 80, hunger: 20, happiness: 70 },
+    windowPosition: null
   });
   assert.equal(Object.isFrozen(result.document), true);
   assert.equal(Object.isFrozen(result.document.state), true);
+});
+
+test("validates and freezes an optional manually selected window position", () => {
+  const result = validatePersonalityStateDocument({
+    ...validInput(),
+    windowPosition: { x: -1920, y: 140 }
+  });
+  assert.equal(result.status, "valid");
+  assert.deepEqual(result.document.windowPosition, { x: -1920, y: 140 });
+  assert.equal(Object.isFrozen(result.document.windowPosition), true);
+  assert.equal(validatePersonalityStateDocument({
+    ...validInput(),
+    windowPosition: null
+  }).status, "valid");
+});
+
+test("rejects malformed, fractional, unsafe, or extended window positions", () => {
+  for (const windowPosition of [
+    undefined,
+    {},
+    { x: 1.5, y: 2 },
+    { x: "1", y: 2 },
+    { x: 1, y: NaN },
+    { x: 1, y: Number.MAX_SAFE_INTEGER + 1 },
+    { x: 1, y: 2, displayId: "display-1" }
+  ]) {
+    assert.equal(validatePersonalityStateDocument({
+      ...validInput(),
+      windowPosition
+    }).status, "invalid");
+  }
 });
 
 test("round-trips fractional personality values without rounding", () => {
