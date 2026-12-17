@@ -68,41 +68,35 @@ jobs:
               [string]$ReleaseTag
             )
 
-            # GitHub normalizes spaces to periods in release-asset filenames.
-            # Keep the exact filename in the CI artifact and use the release label
-            # for the exact human-facing product filename.
+            $asset = $ReleaseInfo.assets | Where-Object { $_.name -eq $Installer.Name } | Select-Object -First 1
+            if ($asset) { return }
+
+            # gh release upload normalizes spaces to periods on Windows. Restore the
+            # exact installer filename required by the product release contract.
             $normalizedName = $Installer.Name.Replace(" ", ".")
             $asset = $ReleaseInfo.assets | Where-Object {
-              $_.name -eq $Installer.Name -and $_.size -eq $Installer.Length
+              $_.name -eq $normalizedName -and $_.size -eq $Installer.Length
             } | Select-Object -First 1
-            if (-not $asset) {
-              $asset = $ReleaseInfo.assets | Where-Object {
-                $_.name -eq $normalizedName -and $_.size -eq $Installer.Length
-              } | Select-Object -First 1
-            }
 
             if (-not $asset) {
               gh release upload $ReleaseTag $Installer.FullName --clobber
               if ($LASTEXITCODE -ne 0) { throw "Could not attach the installer to release $ReleaseTag." }
               $ReleaseInfo = Get-ReleaseInfo $ReleaseTag
+              $asset = $ReleaseInfo.assets | Where-Object { $_.name -eq $Installer.Name } | Select-Object -First 1
+              if ($asset) { return }
               $asset = $ReleaseInfo.assets | Where-Object {
-                ($_.name -eq $Installer.Name -or $_.name -eq $normalizedName) -and $_.size -eq $Installer.Length
+                $_.name -eq $normalizedName -and $_.size -eq $Installer.Length
               } | Select-Object -First 1
             }
 
             if (-not $asset) { throw "Release $ReleaseTag does not contain the expected installer binary." }
 
-            $storedName = $asset.name
-            if ($asset.label -ne $Installer.Name) {
-              gh api --method PATCH "repos/ENJ0Y-Labs/dash/releases/assets/$($asset.id)" -f "label=$($Installer.Name)" | Out-Null
-              if ($LASTEXITCODE -ne 0) { throw "Could not set the release asset display label to $($Installer.Name)." }
-            }
+            gh api --method PATCH "repos/ENJ0Y-Labs/dash/releases/assets/$($asset.id)" -f "name=$($Installer.Name)" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not normalize the release asset filename to $($Installer.Name)." }
 
             $verifiedRelease = Get-ReleaseInfo $ReleaseTag
-            $verifiedAsset = $verifiedRelease.assets | Where-Object {
-              $_.name -eq $storedName -and $_.size -eq $Installer.Length -and $_.label -eq $Installer.Name
-            } | Select-Object -First 1
-            if (-not $verifiedAsset) { throw "GitHub did not retain the exact installer display label $($Installer.Name)." }
+            $verifiedAsset = $verifiedRelease.assets | Where-Object { $_.name -eq $Installer.Name -and $_.size -eq $Installer.Length } | Select-Object -First 1
+            if (-not $verifiedAsset) { throw "GitHub did not retain the exact installer filename $($Installer.Name)." }
           }
 
           $tag = "v0.1.0"
@@ -110,7 +104,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             $releaseInfo = Get-ReleaseInfo $tag
             Ensure-InstallerAssetName -ReleaseInfo $releaseInfo -Installer $installer -ReleaseTag $tag
-            Write-Host "Release $tag already exists; verified the exact installer filename."
+            Write-Host "Release $tag already exists; verified the exact installer display label."
           }
           else {
             $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
