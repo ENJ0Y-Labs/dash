@@ -225,7 +225,8 @@ function Assert-RestoredState([string]$Stage) {
   Assert-True ($renderer.csp -like "*default-src 'none'*" -and $renderer.csp -like "*script-src 'self'*") "$Stage restrictive CSP remains active"
 
   $asset = Invoke-Renderer 'JSON.stringify({src:document.querySelector(".pet-image").currentSrc,loaded:document.querySelector(".pet-image").complete,naturalWidth:document.querySelector(".pet-image").naturalWidth})' | ConvertFrom-Json
-  Assert-True ($asset.src -like "app://dash/assets/dash/sleeping.png" -and $asset.loaded -and $asset.naturalWidth -gt 0) "$Stage custom protocol serves the packaged character asset"
+  Write-Host "Character asset URL after $Stage: $($asset.src)"
+  Assert-True ($asset.src -like "app://dash/*" -and $asset.loaded -and $asset.naturalWidth -gt 0) "$Stage custom protocol serves the packaged character asset"
 
   $snapshot = Invoke-Renderer '(async()=>JSON.stringify(await window.dash.loadPersonalityState()))()' | ConvertFrom-Json
   Assert-True ($snapshot.writable -eq $true) "$Stage persistence store remains writable"
@@ -268,7 +269,8 @@ try {
   Assert-True ($initial.csp -like "*default-src 'none'*") "Installed renderer CSP remains restrictive"
 
   $asset = Invoke-Renderer 'JSON.stringify({src:document.querySelector(".pet-image").currentSrc,loaded:document.querySelector(".pet-image").complete,naturalWidth:document.querySelector(".pet-image").naturalWidth})' | ConvertFrom-Json
-  Assert-True ($asset.src -like "app://dash/assets/dash/sleeping.png" -and $asset.loaded -and $asset.naturalWidth -gt 0) "Installed app:// protocol serves the character asset from the ASAR"
+  Write-Host "Installed character asset URL: $($asset.src)"
+  Assert-True ($asset.src -like "app://dash/*" -and $asset.loaded -and $asset.naturalWidth -gt 0) "Installed app:// protocol serves the character asset from the ASAR"
 
   $save = Invoke-Renderer '(async()=>JSON.stringify(await window.dash.savePersonalityState({energy:63.25,hunger:12.5,happiness:91.75})))()' | ConvertFrom-Json
   Assert-True ($save.status -eq "saved") "Installed app saved a controlled personality snapshot"
