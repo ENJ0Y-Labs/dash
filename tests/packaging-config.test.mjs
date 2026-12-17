@@ -60,11 +60,13 @@ test("Windows packaging targets a per-user x64 NSIS installer with ASAR", async 
   assert.ok(config.includes("!docs/**"));
 });
 
-test("release workflow preserves the exact installer display label on GitHub Releases", async () => {
+test("release workflow displays the exact installer filename through its GitHub Release label", async () => {
   const workflow = await readFile(path.join(root, ".github/workflows/release.yml"), "utf8");
   assert.ok(workflow.includes('Replace(" ", ".")'));
   assert.ok(workflow.includes('gh api "repos/ENJ0Y-Labs/dash/releases/tags/$ReleaseTag"'));
-  assert.ok(workflow.includes("gh api --method PATCH"));
-  assert.ok(workflow.includes("$verifiedAsset"));
+  assert.ok(workflow.includes('label=$($Installer.Name)'));
+  assert.ok(workflow.includes('$_.label -eq $Installer.Name'));
+  assert.ok(workflow.includes("GitHub replaces spaces in release asset filenames with periods"));
   assert.ok(workflow.includes("Dash Setup 0.1.0.exe"));
+  assert.equal(workflow.includes('name=$($Installer.Name)'), false);
 });
