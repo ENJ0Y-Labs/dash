@@ -35,7 +35,7 @@ Build a lightweight, offline-first Windows desktop companion featuring Dash, a s
 - Phase 4.2.4 personality status presentation is complete and integrated through PR #19.
 - Phase 4.2.5 personality runtime integration coverage is complete and integrated through PR #20. It adds tests and Windows CI coverage only; see `docs/phase-4.2.5-runtime-integration.md`.
 - Phase 4.3 autonomous personality behaviour is integrated through PR #23 and documented in `docs/phase-4.3-personality-driven-behaviour.md`.
-- Phase 5 persistence is under implementation on `feature/phase-5-persistence` and is not yet merged. It restores only Energy, Hunger and Happiness through a main-process JSON store; transient behaviour and clock state are reconstructed. See `docs/phase-5-persistence-proposal.md` and `docs/development-roadmap.md`. Do not mark Phase 5 complete until full tests, audit, whitespace checks, Windows restart smoke, PR review and merge succeed. Packaging and release work remain Phase 6 roadmap work.
+- Phase 5 persistence is complete and merged into `main` through PR #25 (merge commit `85c624cedb7b7243afbabd806a7c7cea0ec12f68`). It restores Energy, Hunger and Happiness plus the last manually selected window position through a main-process JSON store; autonomous roaming, transient behaviour and clock state are reconstructed. See `docs/phase-5-persistence-proposal.md` and `docs/development-roadmap.md`. Phase 6 packaging is the next roadmap phase. Packaging and release work remain Phase 6 roadmap work.
 
 ## Interaction constraints
 - Ordinary left-button dragging retains the six-CSS-pixel Euclidean threshold.
