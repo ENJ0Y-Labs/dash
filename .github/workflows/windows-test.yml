@@ -91,6 +91,20 @@ jobs:
       - name: Audit dependencies
         run: npm audit
 
+      - name: Audit the pinned Electron Builder toolchain
+        shell: pwsh
+        run: |
+          $auditDir = Join-Path $env:RUNNER_TEMP "dash-electron-builder-audit"
+          New-Item -ItemType Directory -Force -Path $auditDir | Out-Null
+          Push-Location $auditDir
+          npm init -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm install --package-lock-only --ignore-scripts --save-dev electron-builder@26.18.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+
       - name: Show environment
         shell: pwsh
         run: |
