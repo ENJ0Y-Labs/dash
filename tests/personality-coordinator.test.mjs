@@ -19,6 +19,49 @@ test("requires a finite non-negative initial timestamp and valid initial activit
   assert.throws(() => create({ initialActivity: "sleep" }), TypeError);
 });
 
+test("restores an exact validated initial state without changing the default activity", () => {
+  const supplied = { energy: 61.25, hunger: 42.5, happiness: 88.75 };
+  const coordinator = create({ initialState: supplied });
+  supplied.energy = 0;
+  assert.deepEqual(coordinator.getState(), {
+    energy: 61.25,
+    hunger: 42.5,
+    happiness: 88.75
+  });
+  assert.equal(Object.isFrozen(coordinator.getState()), true);
+  assert.equal(coordinator.getActivity(), "sleeping");
+  coordinator.destroy();
+});
+
+test("rejects invalid restored states without clamping or accepting extra runtime fields", () => {
+  for (const initialState of [
+    null,
+    {},
+    { energy: 80, hunger: 20 },
+    { energy: 80, hunger: 20, happiness: 70, activity: "awake" },
+    { energy: -1, hunger: 20, happiness: 70 },
+    { energy: 101, hunger: 20, happiness: 70 },
+    { energy: NaN, hunger: 20, happiness: 70 },
+    { energy: Infinity, hunger: 20, happiness: 70 }
+  ]) {
+    assert.throws(() => create({ initialState }), TypeError);
+  }
+});
+
+test("restored-state validation rejects accessors without invoking them", () => {
+  let getterCalls = 0;
+  const initialState = { hunger: 20, happiness: 70 };
+  Object.defineProperty(initialState, "energy", {
+    enumerable: true,
+    get() {
+      getterCalls += 1;
+      throw new Error("must not execute");
+    }
+  });
+  assert.throws(() => create({ initialState }), TypeError);
+  assert.equal(getterCalls, 0);
+});
+
 test("advances sleeping time using the supplied monotonic timestamp", () => {
   const coordinator = create();
   coordinator.advanceTo(70_000);

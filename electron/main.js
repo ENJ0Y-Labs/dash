@@ -2,11 +2,14 @@ const { app, BrowserWindow, ipcMain, protocol, screen, powerMonitor } = require(
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const {
+  clampWindowPosition,
   createWindowDragController,
   isTrustedDashSender
 } = require("./window-dragging.cjs");
 const { isValidDragDiagnostic } = require("./drag-diagnostics.cjs");
 const { isTrustedNoPayloadAction } = require("./desktop-actions.cjs");
+const { createPersonalityPersistence } = require("./personality-persistence.cjs");
+const { registerPersonalityPersistenceIpc } = require("./personality-persistence-ipc.cjs");
 const { createWindowRoamingController } = require("./window-roaming.cjs");
 const { createPowerStatePublisher, createActiveTimestampRequestHandler } = require("./power-state-events.cjs");
 const {
@@ -46,10 +49,13 @@ let mainWindow = null;
 let contentRootRealPath = null;
 let diagnosticLogPath = null;
 let diagnosticWriteQueue = Promise.resolve();
-let diagnosticShutdownPending = false;
 let windowDragController = null;
 let windowRoamingController = null;
 let powerStatePublisher = null;
+let personalityPersistence = null;
+let removePersonalityPersistenceHandlers = null;
+let shutdownTask = null;
+let shutdownComplete = false;
 
 
 function response(status, message, headers = {}) {
@@ -144,7 +150,23 @@ async function registerAppProtocol() {
   protocol.handle("app", handleAppRequest);
 }
 
-function getInitialPosition() {
+function getInitialPosition(savedPosition = null) {
+  if (savedPosition &&
+      Number.isSafeInteger(savedPosition.x) &&
+      Number.isSafeInteger(savedPosition.y)) {
+    const center = {
+      x: savedPosition.x + WINDOW_WIDTH / 2,
+      y: savedPosition.y + WINDOW_HEIGHT / 2
+    };
+    const display = screen.getDisplayNearestPoint(center) ?? screen.getPrimaryDisplay();
+    return clampWindowPosition({
+      x: savedPosition.x,
+      y: savedPosition.y,
+      width: WINDOW_WIDTH,
+      height: WINDOW_HEIGHT
+    }, display.workArea);
+  }
+
   const { x, y, width, height } = screen.getPrimaryDisplay().workArea;
   return {
     x: Math.round(x + width - WINDOW_WIDTH - SCREEN_MARGIN),
@@ -175,8 +197,17 @@ function handleWindowDragMove(event, ...args) {
 }
 
 function handleWindowDragEnd(event, ...args) {
-  if (!isCurrentTrustedSender(event, args)) return;
-  windowDragController?.end();
+  if (!isCurrentTrustedSender(event, args) || !mainWindow ||
+      mainWindow.isDestroyed() || !windowDragController) return;
+  windowDragController.end();
+  const [x, y] = mainWindow.getPosition();
+  void personalityPersistence?.saveWindowPosition({ x, y }).then((result) => {
+    if (result?.status !== "saved") {
+      console.error("Dash window position save was not confirmed:", result?.status ?? "unknown");
+    }
+  }).catch((error) => {
+    console.error("Dash window position save failed:", error);
+  });
   windowRoamingController?.resume("drag");
 }
 
@@ -299,7 +330,8 @@ if (DRAG_DIAGNOSTICS_ENABLED) {
 }
 
 function createWindow() {
-  const { x, y } = getInitialPosition();
+  const savedPosition = personalityPersistence?.getSnapshot().windowPosition ?? null;
+  const { x, y } = getInitialPosition(savedPosition);
   mainWindow = new BrowserWindow({
     width: WINDOW_WIDTH,
     height: WINDOW_HEIGHT,
@@ -421,6 +453,23 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     await registerAppProtocol();
+
+    const { createInitialPersonalityState } = await import("../src/scripts/personality/personality-engine.mjs");
+    personalityPersistence = createPersonalityPersistence({
+      userDataPath: app.getPath("userData"),
+      defaultState: createInitialPersonalityState()
+    });
+    const persistenceLoad = await personalityPersistence.load();
+    if (!["loaded", "missing", "recovered"].includes(persistenceLoad.status)) {
+      console.warn("Dash personality persistence startup:", persistenceLoad.status, persistenceLoad.reason ?? "");
+    }
+    removePersonalityPersistenceHandlers = registerPersonalityPersistenceIpc({
+      ipcMain,
+      persistence: personalityPersistence,
+      getMainWindow: () => mainWindow,
+      isTrustedSender: isTrustedDashSender
+    });
+
     powerStatePublisher = createPowerStatePublisher({ powerMonitor, getWebContents: () => mainWindow?.webContents ?? null });
     if (DRAG_DIAGNOSTICS_ENABLED) {
       await fs.mkdir(app.getPath("userData"), { recursive: true });
@@ -442,11 +491,36 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on("before-quit", (event) => {
+    if (shutdownComplete) return;
+
+    const needsPersistenceFlush = personalityPersistence !== null;
+    if (!needsPersistenceFlush && !DRAG_DIAGNOSTICS_ENABLED) {
+      powerStatePublisher?.destroy();
+      powerStatePublisher = null;
+      return;
+    }
+
+    event.preventDefault();
+    if (shutdownTask) return;
+
     powerStatePublisher?.destroy();
     powerStatePublisher = null;
-    if (!DRAG_DIAGNOSTICS_ENABLED || diagnosticShutdownPending) return;
-    event.preventDefault();
-    diagnosticShutdownPending = true;
-    diagnosticWriteQueue.finally(() => app.quit());
+
+    shutdownTask = (async () => {
+      if (personalityPersistence) {
+        const result = await personalityPersistence.shutdown();
+        if (result.status === "failed") {
+          console.error("Dash personality persistence shutdown flush failed.");
+        }
+      }
+      if (DRAG_DIAGNOSTICS_ENABLED) await diagnosticWriteQueue;
+    })().catch((error) => {
+      console.error("Dash shutdown flush failed:", error);
+    }).finally(() => {
+      removePersonalityPersistenceHandlers?.();
+      removePersonalityPersistenceHandlers = null;
+      shutdownComplete = true;
+      app.quit();
+    });
   });
 }

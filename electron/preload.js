@@ -50,6 +50,75 @@ function resumeRoaming(reason = "animation") {
   return true;
 }
 
+function isValidPersonalitySnapshot(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  try {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return false;
+    const keys = Reflect.ownKeys(value);
+    const expected = ["energy", "happiness", "hunger"];
+    if (keys.length !== expected.length || !expected.every((key) => keys.includes(key))) return false;
+    return expected.every((key) => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      const current = descriptor?.value;
+      return descriptor?.enumerable === true &&
+        Object.hasOwn(descriptor, "value") &&
+        typeof current === "number" &&
+        Number.isFinite(current) &&
+        current >= 0 &&
+        current <= 100;
+    });
+  } catch {
+    return false;
+  }
+}
+
+function loadPersonalityState() {
+  return ipcRenderer.invoke("dash:load-personality-state").then((snapshot) => {
+    if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return null;
+    try {
+      const prototype = Object.getPrototypeOf(snapshot);
+      const keys = Reflect.ownKeys(snapshot);
+      const stateDescriptor = Object.getOwnPropertyDescriptor(snapshot, "state");
+      const writableDescriptor = Object.getOwnPropertyDescriptor(snapshot, "writable");
+      if ((prototype !== Object.prototype && prototype !== null) ||
+          keys.length !== 2 || !keys.includes("state") || !keys.includes("writable") ||
+          stateDescriptor?.enumerable !== true || !Object.hasOwn(stateDescriptor, "value") ||
+          writableDescriptor?.enumerable !== true || !Object.hasOwn(writableDescriptor, "value") ||
+          typeof writableDescriptor.value !== "boolean" ||
+          !isValidPersonalitySnapshot(stateDescriptor.value)) {
+        return null;
+      }
+      const state = stateDescriptor.value;
+      return Object.freeze({
+        state: Object.freeze({
+          energy: state.energy,
+          hunger: state.hunger,
+          happiness: state.happiness
+        }),
+        writable: writableDescriptor.value
+      });
+    } catch {
+      return null;
+    }
+  }).catch(() => null);
+}
+
+function savePersonalityState(snapshot) {
+  if (!isValidPersonalitySnapshot(snapshot)) {
+    return Promise.resolve(Object.freeze({ status: "invalid" }));
+  }
+  try {
+    return ipcRenderer.invoke("dash:save-personality-state", {
+      energy: snapshot.energy,
+      hunger: snapshot.hunger,
+      happiness: snapshot.happiness
+    }).catch(() => Object.freeze({ status: "unavailable" }));
+  } catch {
+    return Promise.resolve(Object.freeze({ status: "unavailable" }));
+  }
+}
+
 function getActiveTimestamp() {
   const timestamp = ipcRenderer.sendSync("dash:get-active-timestamp");
   if (typeof timestamp !== "number" || !Number.isFinite(timestamp) || timestamp < 0) {
@@ -92,7 +161,9 @@ contextBridge.exposeInMainWorld("dash", Object.freeze({
   resumeRoaming,
   onRoamingVisibilityChanged,
   onPowerStateChanged,
-  getActiveTimestamp
+  getActiveTimestamp,
+  loadPersonalityState,
+  savePersonalityState
 }));
 
 // Exposed only when the main process explicitly enables local development diagnostics.

@@ -75,6 +75,9 @@ jobs:
       - name: Run focused personality status view and runtime integration tests
         run: node --test tests/personality-view.test.mjs tests/personality-runtime-integration.test.mjs
 
+      - name: Run focused persistence schema, storage and IPC tests
+        run: node --test tests/personality-state-schema.test.mjs tests/personality-persistence.test.mjs tests/personality-persistence-ipc.test.mjs tests/personality-persistence-runtime-integration.test.mjs
+
       - name: Run unit tests
         run: npm test
 
@@ -109,6 +112,8 @@ jobs:
           if (Test-Path test-output/summary.md) { Get-Content test-output/summary.md } else { Write-Host "No summary.md produced" }
           Write-Host ([Environment]::NewLine + "--- primary.log (harness + Electron log) ---")
           if (Test-Path test-output/primary.log) { Get-Content test-output/primary.log } else { Write-Host "No primary.log produced" }
+          Write-Host ([Environment]::NewLine + "--- restart.log (fresh-process restoration harness) ---")
+          if (Test-Path test-output/restart.log) { Get-Content test-output/restart.log } else { Write-Host "No restart.log produced" }
 
       - name: Check for leftover Electron processes
         if: always()

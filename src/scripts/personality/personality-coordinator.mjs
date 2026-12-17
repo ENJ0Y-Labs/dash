@@ -1,4 +1,7 @@
-import { createInitialPersonalityState } from "./personality-engine.mjs";
+import {
+  createInitialPersonalityState,
+  isValidPersonalityState
+} from "./personality-engine.mjs";
 import { advancePersonalityTime } from "./personality-time-calculations.mjs";
 import {
   applyFeeding,
@@ -42,6 +45,7 @@ function readExactDataRecord(value, expectedKeys) {
 function createPersonalityCoordinator({
   initialTimestamp,
   initialActivity = "sleeping",
+  initialState,
   onListenerError = null
 } = {}) {
   if (!isTimestamp(initialTimestamp)) {
@@ -54,7 +58,25 @@ function createPersonalityCoordinator({
     throw new TypeError("onListenerError must be a function when provided");
   }
 
-  let state = createInitialPersonalityState();
+  let state;
+  if (initialState === undefined) {
+    state = createInitialPersonalityState();
+  } else {
+    let validInitialState = false;
+    try {
+      validInitialState = isValidPersonalityState(initialState);
+    } catch {
+      validInitialState = false;
+    }
+    if (!validInitialState) {
+      throw new TypeError("Initial personality state must contain valid energy, hunger, and happiness values");
+    }
+    state = Object.freeze({
+      energy: initialState.energy,
+      hunger: initialState.hunger,
+      happiness: initialState.happiness
+    });
+  }
   let activity = initialActivity;
   let lastTimestamp = initialTimestamp;
   let destroyed = false;

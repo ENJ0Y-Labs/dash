@@ -18,8 +18,9 @@ if (!outDir) {
   console.error("DASH_SMOKE_OUT is required");
   process.exit(2);
 }
-const resultsFile = path.join(outDir, "primary-results.json");
-const readyFile = path.join(outDir, "primary-ready");
+const runLabel = process.env.DASH_SMOKE_RESTART === "1" ? "restart" : "primary";
+const resultsFile = path.join(outDir, runLabel + "-results.json");
+const readyFile = path.join(outDir, runLabel + "-ready");
 
 const EXPECTED = { width: 240, height: 260, margin: 24, positionTolerance: 2 };
 
@@ -207,6 +208,64 @@ async function run() {
     JSON.stringify(rendererConsoleErrors)
   );
 
+  if (process.env.DASH_SMOKE_RESTART === "1") {
+    const restored = JSON.parse(await win.webContents.executeJavaScript(`(async () => {
+      const snapshot = await window.dash.loadPersonalityState();
+      const value = (name) => document.querySelector('[data-personality-value="' + name + '"]')?.textContent ?? "";
+      return {
+        snapshot,
+        displayed: { energy: value("energy"), hunger: value("hunger"), happiness: value("happiness") },
+        animationState: document.documentElement.dataset.dashAnimationState ?? "",
+        behaviourStatus: document.documentElement.dataset.dashBehaviourStatus ?? ""
+      };
+    })().then(JSON.stringify)`));
+    restored.windowPosition = win.getPosition();
+    restored.persistedWindowPosition = JSON.parse(fs.readFileSync(
+      path.join(app.getPath("userData"), "personality-state.json"),
+      "utf8"
+    )).windowPosition;
+    check(
+      "persistence-restart-restores-values",
+      "A fresh application process restores all three exact persisted personality values",
+      restored.snapshot?.state?.energy === 63.25 &&
+        restored.snapshot?.state?.hunger === 12.5 &&
+        restored.snapshot?.state?.happiness === 91.75 &&
+        restored.snapshot?.writable === true,
+      JSON.stringify(restored)
+    );
+    check(
+      "persistence-restart-renders-values",
+      "The renderer paints the restored values from the coordinator",
+      restored.displayed?.energy === "63" &&
+        restored.displayed?.hunger === "13" &&
+        restored.displayed?.happiness === "92",
+      JSON.stringify(restored.displayed)
+    );
+    check(
+      "persistence-restart-safe-runtime",
+      "Restored needs start with reconstructed sleeping activity and no forced wake",
+      restored.animationState === "sleep" && restored.behaviourStatus === "initialized",
+      JSON.stringify({ animationState: restored.animationState, behaviourStatus: restored.behaviourStatus })
+    );
+    check(
+      "persistence-restart-restores-window-position",
+      "The last manually selected window position is restored and remains on-screen",
+      restored.persistedWindowPosition?.x === 140 &&
+        restored.persistedWindowPosition?.y === 160 &&
+        restored.windowPosition?.[0] === 140 &&
+        restored.windowPosition?.[1] === 160,
+      JSON.stringify({
+        persistedWindowPosition: restored.persistedWindowPosition,
+        actualWindowPosition: restored.windowPosition
+      })
+    );
+    const restartClosed = new Promise((resolve) => win.once("closed", () => resolve(true)));
+    win.close();
+    const restartClosedSeen = await Promise.race([restartClosed, sleep(10000).then(() => false)]);
+    check("restart-window-closed", "Restart verification window closes cleanly", restartClosedSeen);
+    return;
+  }
+
   // ---- Custom context menu: pointer, keyboard, actions and dismissal ----
   const contextMenuSmoke = JSON.parse(await win.webContents.executeJavaScript(`(async () => {
     const image = document.querySelector(".pet-image");
@@ -325,6 +384,39 @@ async function run() {
     "context-menu-outside-dismissal",
     "Clicking outside the menu dismisses it",
     contextMenuSmoke.outsideDismissed
+  );
+
+  const wheelPettingResult = await win.webContents.executeJavaScript(`(() => {
+    const image = document.querySelector(".pet-image");
+    const outward = new WheelEvent("wheel", { deltaY: 20, bubbles: true, cancelable: true });
+    const reversal = new WheelEvent("wheel", { deltaY: -16, bubbles: true, cancelable: true });
+    image.dispatchEvent(outward);
+    image.dispatchEvent(reversal);
+    return {
+      outwardPrevented: outward.defaultPrevented,
+      reversalPrevented: reversal.defaultPrevented,
+      happiness: document.querySelector('[data-personality-value="happiness"]')?.textContent ?? ""
+    };
+  })()`);
+  const autosavedPetting = await waitFor(() => {
+    try {
+      const document = JSON.parse(fs.readFileSync(
+        path.join(app.getPath("userData"), "personality-state.json"),
+        "utf8"
+      ));
+      return document.state?.happiness === 75 ? document : null;
+    } catch {
+      return null;
+    }
+  }, 5000, 100);
+  check(
+    "persistence-renderer-autosave",
+    "A real successful petting update is persisted by the coordinator subscription",
+    wheelPettingResult.outwardPrevented &&
+      wheelPettingResult.reversalPrevented &&
+      wheelPettingResult.happiness === "75" &&
+      autosavedPetting?.state?.happiness === 75,
+    JSON.stringify({ wheelPettingResult, autosavedPetting })
   );
 
   // ---- app:// protocol handler and CSP security regression checks ----
@@ -451,6 +543,8 @@ async function run() {
       dashOnRoamingVisibilityChanged: typeof window.dash?.onRoamingVisibilityChanged,
       dashOnPowerStateChanged: typeof window.dash?.onPowerStateChanged,
       dashGetActiveTimestamp: typeof window.dash?.getActiveTimestamp,
+      dashLoadPersonalityState: typeof window.dash?.loadPersonalityState,
+      dashSavePersonalityState: typeof window.dash?.savePersonalityState,
       dashActiveTimestampValid: Number.isFinite(window.dash?.getActiveTimestamp()),
       dashInvalidDirectionRejected: window.dash?.startRoaming(0) === false,
       dashDiagnostics: typeof window.dashDiagnostics,
@@ -470,10 +564,10 @@ async function run() {
   check("preload-executed", "Existing preload ran (window.dash bridge exists)", exposure.dash === "object");
   check(
     "bridge-scoped-frozen",
-    "window.dash is frozen and exposes twelve scoped desktop capabilities",
+    "window.dash is frozen and exposes fourteen scoped desktop capabilities",
     exposure.dash === "object" &&
       exposure.dashFrozen === true &&
-      exposure.dashKeys === 12 &&
+      exposure.dashKeys === 14 &&
       exposure.dashBeginWindowDrag === "function" &&
       exposure.dashMoveWindowDrag === "function" &&
       exposure.dashEndWindowDrag === "function" &&
@@ -486,6 +580,8 @@ async function run() {
       exposure.dashOnRoamingVisibilityChanged === "function" &&
       exposure.dashOnPowerStateChanged === "function" &&
       exposure.dashGetActiveTimestamp === "function" &&
+      exposure.dashLoadPersonalityState === "function" &&
+      exposure.dashSavePersonalityState === "function" &&
       exposure.dashActiveTimestampValid === true &&
       exposure.dashInvalidDirectionRejected === true,
     JSON.stringify(exposure)
@@ -730,6 +826,38 @@ async function run() {
   check("second-instance-event", "First instance received 'second-instance' from the second launch", gotSecond, `count=${secondInstanceCount}`);
   await sleep(500);
   check("single-window-after-second", "Still exactly one window after second launch", BrowserWindow.getAllWindows().length === 1);
+
+  win.setPosition(140, 160, false);
+  await win.webContents.executeJavaScript("window.dash.endWindowDrag()");
+  const persistedManualPosition = await waitFor(() => {
+    try {
+      const document = JSON.parse(fs.readFileSync(
+        path.join(app.getPath("userData"), "personality-state.json"),
+        "utf8"
+      ));
+      return document.windowPosition?.x === 140 && document.windowPosition?.y === 160
+        ? document.windowPosition
+        : null;
+    } catch {
+      return null;
+    }
+  }, 5000, 100);
+  check(
+    "persistence-manual-window-position",
+    "Ending a trusted manual drag persists the main-process window position",
+    persistedManualPosition?.x === 140 && persistedManualPosition?.y === 160,
+    JSON.stringify(persistedManualPosition)
+  );
+
+  const persistenceSeed = await win.webContents.executeJavaScript(
+    "window.dash.savePersonalityState({ energy: 63.25, hunger: 12.5, happiness: 91.75 })"
+  );
+  check(
+    "persistence-restart-seed",
+    "Smoke harness stores a distinct state for the fresh-process restart check",
+    persistenceSeed?.status === "saved",
+    JSON.stringify(persistenceSeed)
+  );
 
   // ---- Clean shutdown ----
   const closed = new Promise((resolve) => win.once("closed", () => resolve(true)));
