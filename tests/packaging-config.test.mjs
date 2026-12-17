@@ -18,6 +18,12 @@ test("application package and lockfile remain on the same SemVer release", async
 
   const toolchain = JSON.parse(await readFile(path.join(root, "tools/packaging/package.json"), "utf8"));
   assert.equal(toolchain.devDependencies["electron-builder"], "26.18.1");
+  assert.deepEqual(toolchain.overrides, {
+    glob: "14.0.9",
+    minimatch: "11.0.13",
+    semver: "7.8.6",
+    tar: "8.0.2"
+  });
 });
 
 test("Windows packaging targets a per-user x64 NSIS installer with ASAR", async () => {
