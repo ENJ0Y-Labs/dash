@@ -11,10 +11,17 @@ function configureAppIdentity({ app, path, platform = process.platform } = {}) {
     throw new TypeError("The Node path module is required");
   }
 
-  // Electron previously derived userData from the package name. Keep that
-  // exact directory so existing Phase 5 saves remain visible after branding.
-  const legacyUserDataPath = path.join(app.getPath("appData"), LEGACY_USER_DATA_DIRECTORY);
-  app.setPath("userData", legacyUserDataPath);
+  // Respect explicit --user-data-dir overrides used by isolated test profiles.
+  // Otherwise preserve Electron's pre-branding package-name directory.
+  const hasCustomUserDataDirectory =
+    app.commandLine?.hasSwitch?.("user-data-dir") === true;
+  let userDataPath;
+  if (hasCustomUserDataDirectory) {
+    userDataPath = app.getPath("userData");
+  } else {
+    userDataPath = path.join(app.getPath("appData"), LEGACY_USER_DATA_DIRECTORY);
+    app.setPath("userData", userDataPath);
+  }
 
   if (platform === "win32" && typeof app.setAppUserModelId === "function") {
     app.setAppUserModelId(APPLICATION_ID);
@@ -22,7 +29,7 @@ function configureAppIdentity({ app, path, platform = process.platform } = {}) {
 
   return Object.freeze({
     applicationId: APPLICATION_ID,
-    userDataPath: legacyUserDataPath
+    userDataPath
   });
 }
 
