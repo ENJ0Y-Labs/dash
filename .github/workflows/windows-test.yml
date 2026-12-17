@@ -16,6 +16,7 @@ on:
       - feature/phase-3.5-desktop-roaming
       - feature/phase-4.2.3-personality-coordinator
       - feature/phase-4.3-personality-driven-behaviour
+      - feature/phase-6-windows-packaging
   pull_request:
     branches:
       - main
@@ -78,6 +79,9 @@ jobs:
       - name: Run focused persistence schema, storage and IPC tests
         run: node --test tests/personality-state-schema.test.mjs tests/personality-persistence.test.mjs tests/personality-persistence-ipc.test.mjs tests/personality-persistence-runtime-integration.test.mjs
 
+      - name: Run focused packaging identity and configuration tests
+        run: node --test tests/app-identity.test.mjs tests/packaging-config.test.mjs
+
       - name: Run unit tests
         run: npm test
 
@@ -130,11 +134,31 @@ jobs:
             exit 1
           }
 
-      - name: Upload test results and logs
+      - name: Generate Windows application icon
+        shell: pwsh
+        run: ./scripts/windows/create-icon.ps1
+
+      - name: Build Windows x64 NSIS installer
+        run: npm run build:win
+
+      - name: Build test-only 0.1.1 upgrade fixture
+        shell: pwsh
+        run: |
+          npm version 0.1.1 --no-git-tag-version
+          npm run build:win -- --config.directories.output=dist-upgrade
+          git checkout -- package.json package-lock.json
+
+      - name: Install, launch, restart and upgrade the packaged application
+        shell: pwsh
+        run: ./scripts/windows/packaged-smoke.ps1 -InstallerPath "dist/Dash Setup 0.1.0.exe" -UpgradeInstallerPath "dist-upgrade/Dash Setup 0.1.1.exe"
+
+      - name: Upload test results, logs and installer
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: windows-smoke-results
-          path: test-output/
+          name: dash-windows-package
+          path: |
+            test-output/
+            dist/Dash Setup 0.1.0.exe
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 30
