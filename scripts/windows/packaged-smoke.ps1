@@ -132,21 +132,21 @@ function Invoke-Renderer([string]$Expression) {
 }
 
 function Start-PackagedDash {
-  $activePortFile = Join-Path $userDataPath "DevToolsActivePort"
-  Remove-Item -LiteralPath $activePortFile -Force -ErrorAction SilentlyContinue
-  $script:appProcess = Start-Process -FilePath $appExe -ArgumentList @("--remote-debugging-port=0") -PassThru
+  # Use an ephemeral loopback port without overriding userData. This exercises
+  # the real packaged app identity path while keeping DevTools local to CI.
+  $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+  $listener.Start()
+  $port = $listener.LocalEndpoint.Port
+  $listener.Stop()
+  $script:debugPort = $port
+
+  $script:appProcess = Start-Process -FilePath $appExe -ArgumentList @("--remote-debugging-port=$port") -PassThru
   $deadline = (Get-Date).AddSeconds(45)
-  while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $activePortFile)) {
+  $target = $null
+  while ((Get-Date) -lt $deadline -and -not $target) {
     if ($script:appProcess.HasExited) {
       throw "Dash exited before opening its local debugging endpoint (exit $($script:appProcess.ExitCode))."
     }
-    Start-Sleep -Milliseconds 250
-  }
-  Assert-True (Test-Path -LiteralPath $activePortFile) "Packaged application started"
-  $port = [int](Get-Content -LiteralPath $activePortFile -TotalCount 1)
-  $target = $null
-  $deadline = (Get-Date).AddSeconds(20)
-  while ((Get-Date) -lt $deadline -and -not $target) {
     try {
       $targets = Invoke-RestMethod -Uri "http://127.0.0.1:$port/json/list" -TimeoutSec 2
       $target = $targets | Where-Object { $_.type -eq "page" -and $_.url -like "app://dash/*" } | Select-Object -First 1
@@ -189,16 +189,28 @@ function Get-DashWindowRect {
 }
 
 function Stop-PackagedDash {
-  if ($script:socket -and $script:socket.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
+  $hasControlChannel = $script:socket -and $script:socket.State -eq [System.Net.WebSockets.WebSocketState]::Open
+  if ($hasControlChannel) {
     try { [void](Invoke-Renderer "window.dash.exitApp(); true") } catch { }
   }
+
   if ($script:appProcess -and -not $script:appProcess.HasExited) {
-    if (-not $script:appProcess.WaitForExit(15000)) {
-      Stop-Process -Id $script:appProcess.Id -Force -ErrorAction SilentlyContinue
-      throw "Dash did not shut down cleanly within 15 seconds."
+    if ($hasControlChannel) {
+      if (-not $script:appProcess.WaitForExit(15000)) {
+        Stop-Process -Id $script:appProcess.Id -Force -ErrorAction SilentlyContinue
+        throw "Dash did not shut down cleanly within 15 seconds."
+      }
+    }
+    else {
+      [void]$script:appProcess.CloseMainWindow()
+      if (-not $script:appProcess.WaitForExit(5000)) {
+        Stop-Process -Id $script:appProcess.Id -Force -ErrorAction SilentlyContinue
+      }
     }
   }
+
   Assert-True ($script:appProcess -and $script:appProcess.HasExited) "Packaged application process exited cleanly"
+  if ($script:socket) { $script:socket.Dispose() }
   $script:socket = $null
   $script:appProcess = $null
 }
