@@ -314,7 +314,7 @@ try {
 
   $leftovers = @(Get-CimInstance Win32_Process | Where-Object {
     $_.ExecutablePath -eq $appExe -or
-    ($_.Name -eq "crashpad_handler.exe" -and $_.CommandLine -like "*$testRoot*")
+    ($_.Name -eq "crashpad_handler.exe" -and $_.CommandLine -like "*$userDataPath*")
   })
   Assert-True ($leftovers.Count -eq 0) "No packaged Dash or renderer processes remain"
   $installer = Get-Item -LiteralPath $InstallerPath
