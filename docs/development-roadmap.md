@@ -24,6 +24,6 @@ Phase 5 verification completed with 286 unit tests passed, zero npm audit vulner
 
 The target application version is **0.1.0**. The proposed release tag is **v0.1.0**. Phase numbers are not application versions.
 
-The packaging implementation uses Electron Builder, an x64 NSIS per-user installer, ASAR, the stable `com.enj0ylabs.dash` application ID and the existing `%APPDATA%\\dash-desktop-pet` data directory. The Windows workflow builds the installer, exercises the installed packaged runtime, verifies fresh-process persistence and tests a 0.1.0-to-0.1.1 installer upgrade using an isolated CI profile. The 0.1.1 package is a test-only upgrade fixture, not a release.
+The packaging implementation uses Electron Builder, an x64 NSIS per-user installer, ASAR, the stable `com.enj0ylabs.dash` application ID and the existing `%APPDATA%\\dash-desktop-pet` data directory. The Windows workflow builds the installer, exercises the installed packaged runtime, verifies fresh-process persistence and tests a 0.1.0-to-0.1.1 installer upgrade using the disposable Windows runner's real roaming profile. The 0.1.1 package is a test-only upgrade fixture, not a release.
 
 See [phase-6-packaging.md](phase-6-packaging.md) for implementation details and the final verification record. Phase 6 remains in progress until the PR is reviewed, merged, the v0.1.0 release is published, and the installer artifact is verified.
