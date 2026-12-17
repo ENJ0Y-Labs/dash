@@ -25,6 +25,7 @@ let personalityView;
 let personalityScheduler;
 let personalityBehaviourController;
 let removePowerStateListener;
+let removePersistenceListener;
 let powerStateEventHandler;
 
 function handlePowerStateChanged(powerEvent) {
@@ -42,17 +43,57 @@ function destroyPersonalityCoordinator() {
   personalityScheduler = null;
   removePowerStateListener?.();
   removePowerStateListener = null;
+  removePersistenceListener?.();
+  removePersistenceListener = null;
   powerStateEventHandler = null;
   personalityCoordinator?.destroy();
   personalityCoordinator = null;
 }
 
-try {
-  if (!characterImage || !contextMenuElement) {
-    throw new Error("Dash character or context menu element was not found");
-  }
+async function initializeDash() {
+  documentRoot.dataset.dashBehaviourStatus = "loading";
+  documentRoot.dataset.dashAnimationStatus = "loading";
 
-  personalityCoordinator = createPersonalityCoordinator({ initialTimestamp: window.dash.getActiveTimestamp(), initialActivity: "sleeping" });
+  try {
+    if (!characterImage || !contextMenuElement) {
+      throw new Error("Dash character or context menu element was not found");
+    }
+
+    let persistenceSnapshot = null;
+    if (typeof window.dash.loadPersonalityState === "function") {
+      try {
+        persistenceSnapshot = await window.dash.loadPersonalityState();
+      } catch (error) {
+        console.error("Dash personality state could not be loaded:", error);
+      }
+    }
+    const persistenceWritable =
+      typeof window.dash.savePersonalityState === "function" &&
+      persistenceSnapshot?.writable !== false;
+
+    personalityCoordinator = createPersonalityCoordinator({
+      initialTimestamp: window.dash.getActiveTimestamp(),
+      initialActivity: "sleeping",
+      initialState: persistenceSnapshot?.state
+    });
+    let lastQueuedState = { ...personalityCoordinator.getState() };
+    if (persistenceWritable) {
+      removePersistenceListener = personalityCoordinator.subscribe((state) => {
+        if (state.energy === lastQueuedState.energy &&
+            state.hunger === lastQueuedState.hunger &&
+            state.happiness === lastQueuedState.happiness) {
+          return;
+        }
+        lastQueuedState = { ...state };
+        void window.dash.savePersonalityState(lastQueuedState).then((result) => {
+          if (result?.status !== "saved") {
+            console.error("Dash personality state save was not confirmed:", result?.status ?? "unknown");
+          }
+        }).catch((error) => {
+          console.error("Dash personality state save failed:", error);
+        });
+      });
+    }
   personalityView = createPersonalityView({ coordinator: personalityCoordinator });
   personalityScheduler = createPersonalityScheduler({
     coordinator: personalityCoordinator,
@@ -146,15 +187,18 @@ try {
     controller.destroy();
     renderer.destroy();
   }, { once: true });
-} catch (error) {
-  removeRoamingVisibilityListener?.();
-  destroyPersonalityCoordinator();
-  roaming?.stop();
-  contextMenu?.destroy();
-  interactions?.destroy();
-  controller?.destroy();
-  renderer?.destroy();
-  documentRoot.dataset.dashBehaviourStatus = "failed";
-  documentRoot.dataset.dashAnimationStatus = "failed";
-  console.error("Dash animation initialization failed:", error);
+  } catch (error) {
+    removeRoamingVisibilityListener?.();
+    destroyPersonalityCoordinator();
+    roaming?.stop();
+    contextMenu?.destroy();
+    interactions?.destroy();
+    controller?.destroy();
+    renderer?.destroy();
+    documentRoot.dataset.dashBehaviourStatus = "failed";
+    documentRoot.dataset.dashAnimationStatus = "failed";
+    console.error("Dash animation initialization failed:", error);
+  }
 }
+
+void initializeDash();
