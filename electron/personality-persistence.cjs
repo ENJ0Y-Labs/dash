@@ -48,6 +48,7 @@ function createPersonalityPersistence({
   const backupPath = path.join(userDataPath, BACKUP_FILENAME);
 
   let initialized = false;
+  let loadPromise = null;
   let loadResult = null;
   let currentDocument = null;
   let latestAcceptedDocument = null;
@@ -247,7 +248,13 @@ function createPersonalityPersistence({
     return latestAcceptedDocument?.state ?? currentDocument?.state ?? safeDefaultState;
   }
 
-  async function load() {
+  function load() {
+    if (loadPromise) return loadPromise;
+    loadPromise = loadOnce();
+    return loadPromise;
+  }
+
+  async function loadOnce() {
     if (initialized) return loadResult;
     initialized = true;
 
