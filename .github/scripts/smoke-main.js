@@ -369,7 +369,7 @@ async function run() {
     contextMenuSmoke.outsideDismissed
   );
 
-  const wheelPettingResult = JSON.parse(await win.webContents.executeJavaScript(`(() => {
+  const wheelPettingResult = await win.webContents.executeJavaScript(`(() => {
     const image = document.querySelector(".pet-image");
     const outward = new WheelEvent("wheel", { deltaY: 20, bubbles: true, cancelable: true });
     const reversal = new WheelEvent("wheel", { deltaY: -16, bubbles: true, cancelable: true });
