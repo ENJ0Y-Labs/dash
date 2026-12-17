@@ -69,7 +69,7 @@ async function initializeDash() {
     }
     const persistenceWritable =
       typeof window.dash.savePersonalityState === "function" &&
-      persistenceSnapshot?.writable !== false;
+      persistenceSnapshot?.writable === true;
 
     personalityCoordinator = createPersonalityCoordinator({
       initialTimestamp: window.dash.getActiveTimestamp(),
