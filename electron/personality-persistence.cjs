@@ -72,10 +72,17 @@ function createPersonalityPersistence({
     }
   }
 
-  function result(status, state, revision, reason = null) {
+  function copyWindowPosition(position) {
+    return position === null || position === undefined
+      ? null
+      : Object.freeze({ x: position.x, y: position.y });
+  }
+
+  function result(status, state, revision, reason = null, windowPosition = null) {
     return Object.freeze({
       status,
       state: copyState(state),
+      windowPosition: copyWindowPosition(windowPosition),
       revision,
       writable: writesEnabled,
       ...(reason ? { reason } : {})
@@ -248,6 +255,11 @@ function createPersonalityPersistence({
     return latestAcceptedDocument?.state ?? currentDocument?.state ?? safeDefaultState;
   }
 
+  function currentWindowPosition() {
+    if (latestAcceptedDocument) return latestAcceptedDocument.windowPosition;
+    return currentDocument?.windowPosition ?? null;
+  }
+
   function load() {
     if (loadPromise) return loadPromise;
     loadPromise = loadOnce();
@@ -303,7 +315,8 @@ function createPersonalityPersistence({
         writesEnabled ? "loaded" : "loaded-read-only",
         currentDocument.state,
         persistedRevision,
-        writesEnabled ? null : "backup-protected"
+        writesEnabled ? null : "backup-protected",
+        currentDocument.windowPosition
       );
       return loadResult;
     }
@@ -334,7 +347,7 @@ function createPersonalityPersistence({
       } catch (error) {
         report(error, "could not repair the primary file from its backup");
       }
-      loadResult = result("recovered", currentDocument.state, persistedRevision);
+      loadResult = result("recovered", currentDocument.state, persistedRevision, null, currentDocument.windowPosition);
       return loadResult;
     }
 
@@ -348,7 +361,7 @@ function createPersonalityPersistence({
     return loadResult;
   }
 
-  async function save(state) {
+  async function saveSnapshot(state, windowPosition) {
     if (!initialized) return Object.freeze({ status: "not-loaded" });
     if (!acceptingSaves) return Object.freeze({ status: "shutting-down" });
     if (!writesEnabled) return Object.freeze({ status: "read-only" });
@@ -360,7 +373,8 @@ function createPersonalityPersistence({
       document = createPersonalityStateDocument({
         state,
         revision,
-        savedAt: now()
+        savedAt: now(),
+        windowPosition
       });
       nextRevision = revision;
     } catch (error) {
@@ -375,6 +389,14 @@ function createPersonalityPersistence({
       report(error, "could not save a personality snapshot");
       return Object.freeze({ status: "failed", revision: document.revision });
     }
+  }
+
+  function save(state) {
+    return saveSnapshot(state, currentWindowPosition());
+  }
+
+  function saveWindowPosition(position) {
+    return saveSnapshot(currentState(), position);
   }
 
   async function flush() {
@@ -406,13 +428,15 @@ function createPersonalityPersistence({
       loadResult?.status ?? "not-loaded",
       currentState(),
       latestAcceptedDocument?.revision ?? persistedRevision,
-      loadResult?.reason ?? null
+      loadResult?.reason ?? null,
+      currentWindowPosition()
     );
   }
 
   return Object.freeze({
     load,
     save,
+    saveWindowPosition,
     flush,
     shutdown,
     getSnapshot
