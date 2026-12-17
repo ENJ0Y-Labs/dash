@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: windows-test-${{ github.ref }}
@@ -96,38 +96,12 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path test-output | Out-Null
           Push-Location tools/packaging
-          if (Test-Path package-lock.json) {
-            npm ci
-            if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
-          }
-          else {
-            npm install
-            if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
-            npm audit fix
-            if ($LASTEXITCODE -ne 0) {
-              Copy-Item package-lock.json ../../test-output/toolchain-package-lock.json -Force
-              Pop-Location
-              exit $LASTEXITCODE
-            }
-          }
+          npm ci
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
           Copy-Item package-lock.json ../../test-output/toolchain-package-lock.json -Force
           npm audit
           if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
           Pop-Location
-
-      - name: Commit the generated packaging lockfile on the feature branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-6-windows-packaging'
-        shell: pwsh
-        run: |
-          git add tools/packaging/package-lock.json
-          git diff --cached --quiet
-          if ($LASTEXITCODE -eq 0) { exit 0 }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "build: lock Electron Builder toolchain dependencies"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git push origin HEAD:feature/phase-6-windows-packaging
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Show environment
         shell: pwsh
