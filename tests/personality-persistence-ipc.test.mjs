@@ -133,7 +133,7 @@ test("preload exposes validated load and save methods without exposing IPC or fi
     writable: true
   });
   assert.deepEqual(await exposed.dash.savePersonalityState(state), { status: "saved", revision: 5 });
-  assert.deepEqual(await exposed.dash.savePersonalityState({ ...state, activity: "awake" }), { status: "invalid" });
+  assert.deepEqual(JSON.parse(JSON.stringify(await exposed.dash.savePersonalityState({ ...state, activity: "awake" }))), { status: "invalid" });
   assert.deepEqual(calls.map(call => call[0]), [LOAD_CHANNEL, SAVE_CHANNEL]);
   assert.equal(Object.hasOwn(exposed.dash, "ipcRenderer"), false);
   assert.equal(Object.hasOwn(exposed.dash, "readFile"), false);
@@ -171,5 +171,5 @@ test("preload rejects malformed load results and converts IPC failures into safe
     Promise
   });
   assert.equal(await exposed.dash.loadPersonalityState(), null);
-  assert.deepEqual(await exposed.dash.savePersonalityState(state), { status: "unavailable" });
+  assert.deepEqual(JSON.parse(JSON.stringify(await exposed.dash.savePersonalityState(state))), { status: "unavailable" });
 });
