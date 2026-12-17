@@ -1,6 +1,9 @@
 const { app, BrowserWindow, ipcMain, protocol, screen, powerMonitor } = require("electron");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { configureAppIdentity } = require("./app-identity.cjs");
+
+configureAppIdentity({ app, path });
 const {
   clampWindowPosition,
   createWindowDragController,
