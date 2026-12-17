@@ -1,6 +1,7 @@
 {
   "name": "dash-desktop-pet",
   "productName": "Dash",
+  "author": "ENJ0Y-Labs",
   "version": "0.1.0",
   "private": true,
   "description": "A sleepy anime-style cat desktop companion.",
