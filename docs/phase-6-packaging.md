@@ -68,7 +68,7 @@ git diff --check
 npm run build:win
 ```
 
-The packaging toolchain has its own `tools/packaging/package.json` and committed lockfile. Electron Builder 26.18.1 is installed with `npm ci --prefix tools/packaging`, audited independently, and invoked from the dedicated local toolchain. The toolchain explicitly overrides vulnerable transitive versions of glob, minimatch, semver and tar to patched releases. This keeps build-time dependencies separate from the application dependency lockfile. The resulting installer is written to `dist/Dash Setup 0.1.0.exe`. Build output directories are ignored by Git.
+The packaging toolchain has its own `tools/packaging/package.json` and committed lockfile. Electron Builder 26.18.1 is installed and audited from its own project directory using `Push-Location tools/packaging`, `npm ci` and `npm audit`, then invoked from the dedicated local toolchain. The toolchain explicitly overrides vulnerable transitive versions of glob, minimatch, semver and tar to patched releases. This keeps build-time dependencies separate from the application dependency lockfile. The resulting installer is written to `dist/Dash Setup 0.1.0.exe`. Build output directories are ignored by Git.
 
 The icon-generation script fits the approved `docs/assets/dash-character-reference.png` artwork onto a transparent square canvas. It does not redraw or retouch the character. The generated `build/icon.ico` is a build input and is not a replacement for the original reference or animation assets.
 
