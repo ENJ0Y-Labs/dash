@@ -73,25 +73,6 @@ function isValidPersonalitySnapshot(value) {
   }
 }
 
-function isValidWindowPosition(value) {
-  if (value === null) return true;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  try {
-    const prototype = Object.getPrototypeOf(value);
-    const keys = Reflect.ownKeys(value);
-    if ((prototype !== Object.prototype && prototype !== null) ||
-        keys.length !== 2 || !keys.includes("x") || !keys.includes("y")) return false;
-    return ["x", "y"].every((key) => {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      return descriptor?.enumerable === true &&
-        Object.hasOwn(descriptor, "value") &&
-        Number.isSafeInteger(descriptor.value);
-    });
-  } catch {
-    return false;
-  }
-}
-
 function loadPersonalityState() {
   return ipcRenderer.invoke("dash:load-personality-state").then((snapshot) => {
     if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return null;
@@ -99,28 +80,22 @@ function loadPersonalityState() {
       const prototype = Object.getPrototypeOf(snapshot);
       const keys = Reflect.ownKeys(snapshot);
       const stateDescriptor = Object.getOwnPropertyDescriptor(snapshot, "state");
-      const positionDescriptor = Object.getOwnPropertyDescriptor(snapshot, "windowPosition");
       const writableDescriptor = Object.getOwnPropertyDescriptor(snapshot, "writable");
       if ((prototype !== Object.prototype && prototype !== null) ||
-          keys.length !== 3 || !keys.includes("state") ||
-          !keys.includes("windowPosition") || !keys.includes("writable") ||
+          keys.length !== 2 || !keys.includes("state") || !keys.includes("writable") ||
           stateDescriptor?.enumerable !== true || !Object.hasOwn(stateDescriptor, "value") ||
-          positionDescriptor?.enumerable !== true || !Object.hasOwn(positionDescriptor, "value") ||
           writableDescriptor?.enumerable !== true || !Object.hasOwn(writableDescriptor, "value") ||
           typeof writableDescriptor.value !== "boolean" ||
-          !isValidPersonalitySnapshot(stateDescriptor.value) ||
-          !isValidWindowPosition(positionDescriptor.value)) {
+          !isValidPersonalitySnapshot(stateDescriptor.value)) {
         return null;
       }
       const state = stateDescriptor.value;
-      const position = positionDescriptor.value;
       return Object.freeze({
         state: Object.freeze({
           energy: state.energy,
           hunger: state.hunger,
           happiness: state.happiness
         }),
-        windowPosition: position === null ? null : Object.freeze({ x: position.x, y: position.y }),
         writable: writableDescriptor.value
       });
     } catch {
