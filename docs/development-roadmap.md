@@ -10,7 +10,7 @@ This roadmap uses seven phases. Each phase has a deliverable and verification be
 | 3 | Interaction | Drag, pet, click, context menu | Complete |
 | 4 | Personality | Energy, hunger, happiness | Complete |
 | 5 | Persistence | Remembers state after restart | Complete |
-| 6 | Packaging | Installable Windows application and release process | In progress |
+| 6 | Packaging | Installable Windows application and release process | Verified |
 
 ## Phase 5: Persistence
 
@@ -26,4 +26,4 @@ The target application version is **0.1.0**. The proposed release tag is **v0.1.
 
 The packaging implementation uses Electron Builder, an x64 NSIS per-user installer, ASAR, the stable `com.enj0ylabs.dash` application ID and the existing `%APPDATA%\dash-desktop-pet` data directory. The Windows workflow builds the installer, exercises the installed packaged runtime, verifies fresh-process persistence and tests a 0.1.0-to-0.1.1 installer upgrade using the disposable Windows runner's real roaming profile. The 0.1.1 package is a test-only upgrade fixture, not a release.
 
-See [phase-6-packaging.md](phase-6-packaging.md) for implementation details and the final verification record. Phase 6 remains in progress until the PR is reviewed, merged, the v0.1.0 release is published, and the installer artifact is verified.
+See [phase-6-packaging.md](phase-6-packaging.md) for implementation details and the final verification record. Phase 6 implementation and Windows CI verification are complete. PR review and merge trigger the post-merge workflow that publishes `v0.1.0` and its installer.
