@@ -76,12 +76,9 @@ The installer is uploaded as a Windows workflow artifact. A green CI run does no
 
 ## Release procedure
 
-1. Confirm the `main` commit contains the reviewed Phase 6 implementation.
-2. Confirm the Windows workflow and packaged-runtime verification pass on that exact commit.
-3. Inspect the installer artifact and record its SHA-256 and byte size.
-4. Create the annotated Git tag `v0.1.0` on the verified main commit.
-5. Publish the GitHub Release for `v0.1.0` and attach `Dash Setup 0.1.0.exe`.
-6. Verify the release page and downloaded installer checksum.
+The `.github/workflows/release.yml` workflow handles the first release after the Phase 6 pull request is merged. It runs only after the Windows packaging workflow succeeds on a `main` push. It downloads the installer artifact from that exact successful run, creates the annotated `v0.1.0` tag on the verified main commit, publishes the GitHub Release with `Dash Setup 0.1.0.exe`, records the SHA-256 and file size, and deletes only the merged Phase 6 feature branch.
+
+Before merging, confirm the PR checks are green and inspect the complete diff. The release workflow independently gates publication on the successful post-merge Windows run. If release creation fails, the workflow reports failure and leaves the feature branch in place unless the release and asset were successfully verified.
 
 Do not publish a release from a feature branch. Do not claim a signed installer unless code signing has actually been configured and verified.
 
