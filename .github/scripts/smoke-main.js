@@ -216,7 +216,12 @@ async function run() {
         snapshot,
         displayed: { energy: value("energy"), hunger: value("hunger"), happiness: value("happiness") },
         animationState: document.documentElement.dataset.dashAnimationState ?? "",
-        behaviourStatus: document.documentElement.dataset.dashBehaviourStatus ?? ""
+        behaviourStatus: document.documentElement.dataset.dashBehaviourStatus ?? "",
+        windowPosition: win.getPosition(),
+        persistedWindowPosition: JSON.parse(fs.readFileSync(
+          path.join(app.getPath("userData"), "personality-state.json"),
+          "utf8"
+        )).windowPosition
       };
     })().then(JSON.stringify)`));
     check(
@@ -241,6 +246,18 @@ async function run() {
       "Restored needs start with reconstructed sleeping activity and no forced wake",
       restored.animationState === "sleep" && restored.behaviourStatus === "initialized",
       JSON.stringify({ animationState: restored.animationState, behaviourStatus: restored.behaviourStatus })
+    );
+    check(
+      "persistence-restart-restores-window-position",
+      "The last manually selected window position is restored and remains on-screen",
+      restored.persistedWindowPosition?.x === 140 &&
+        restored.persistedWindowPosition?.y === 160 &&
+        restored.windowPosition?.[0] === 140 &&
+        restored.windowPosition?.[1] === 160,
+      JSON.stringify({
+        persistedWindowPosition: restored.persistedWindowPosition,
+        actualWindowPosition: restored.windowPosition
+      })
     );
     const restartClosed = new Promise((resolve) => win.once("closed", () => resolve(true)));
     win.close();
@@ -809,6 +826,28 @@ async function run() {
   check("second-instance-event", "First instance received 'second-instance' from the second launch", gotSecond, `count=${secondInstanceCount}`);
   await sleep(500);
   check("single-window-after-second", "Still exactly one window after second launch", BrowserWindow.getAllWindows().length === 1);
+
+  win.setPosition(140, 160, false);
+  await win.webContents.executeJavaScript("window.dash.endWindowDrag()");
+  const persistedManualPosition = await waitFor(() => {
+    try {
+      const document = JSON.parse(fs.readFileSync(
+        path.join(app.getPath("userData"), "personality-state.json"),
+        "utf8"
+      ));
+      return document.windowPosition?.x === 140 && document.windowPosition?.y === 160
+        ? document.windowPosition
+        : null;
+    } catch {
+      return null;
+    }
+  }, 5000, 100);
+  check(
+    "persistence-manual-window-position",
+    "Ending a trusted manual drag persists the main-process window position",
+    persistedManualPosition?.x === 140 && persistedManualPosition?.y === 160,
+    JSON.stringify(persistedManualPosition)
+  );
 
   const persistenceSeed = await win.webContents.executeJavaScript(
     "window.dash.savePersonalityState({ energy: 63.25, hunger: 12.5, happiness: 91.75 })"
