@@ -43,7 +43,7 @@ function Assert-True([bool]$Condition, [string]$Message) {
   Write-Host "PASS $Message"
 }
 
-function Install-Dash([string]$Path) {
+function Install-Dash([string]$Path, [string]$ExpectedVersion) {
   $installer = [System.IO.Path]::GetFullPath($Path)
   Assert-True (Test-Path -LiteralPath $installer -PathType Leaf) "Installer exists: $installer"
   $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
@@ -85,6 +85,9 @@ function Install-Dash([string]$Path) {
   $script:appExe = $installedExe.FullName
   $script:installPath = Split-Path -Parent $script:appExe
   Assert-True (Test-Path -LiteralPath $script:appExe -PathType Leaf) "Per-user Dash.exe located at $script:appExe"
+  $versionInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($script:appExe)
+  Assert-True ($versionInfo.ProductName -eq "Dash") "Installed executable has the Dash product name"
+  Assert-True ($versionInfo.ProductVersion.StartsWith($ExpectedVersion)) "Installed executable reports version $ExpectedVersion"
 }
 
 function Invoke-Cdp([string]$Method, [hashtable]$Params) {
@@ -230,7 +233,7 @@ try {
   $env:APPDATA = $appDataRoot
   $env:LOCALAPPDATA = $localAppDataRoot
 
-  Install-Dash $InstallerPath
+  Install-Dash $InstallerPath "0.1.0"
   $startMenuRoots = @(
     (Join-Path $appDataRoot "Microsoft\Windows\Start Menu\Programs"),
     (Join-Path $runnerAppData "Microsoft\Windows\Start Menu\Programs")
@@ -277,9 +280,23 @@ try {
 
   Assert-RestoredState "Restart"
   Write-Host "Installing test-only 0.1.1 over the installed 0.1.0 build."
-  Install-Dash $UpgradeInstallerPath
+  Install-Dash $UpgradeInstallerPath "0.1.1"
   Assert-RestoredState "Upgrade"
   Write-Host "PASS 0.1.0-to-0.1.1 upgrade retained all saved user data"
+
+  $uninstaller = Get-ChildItem -LiteralPath $installPath -Filter "Uninstall*.exe" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+  Assert-True ([bool]$uninstaller) "Per-user uninstaller exists"
+  $uninstallProcess = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/S" -Wait -PassThru
+  Assert-True ($uninstallProcess.ExitCode -eq 0) "Silent uninstallation completed"
+  Assert-True (Test-Path -LiteralPath $stateFile) "Uninstall preserved the Phase 5 user-data file"
+  $afterUninstall = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+  Assert-True (
+    [Math]::Abs($afterUninstall.state.energy - 63.25) -lt 0.001 -and
+    [Math]::Abs($afterUninstall.state.hunger - 12.5) -lt 0.001 -and
+    [Math]::Abs($afterUninstall.state.happiness - 91.75) -lt 0.001 -and
+    $afterUninstall.windowPosition.x -eq 140 -and
+    $afterUninstall.windowPosition.y -eq 160
+  ) "Uninstall left saved personality values and window position untouched"
 
   $leftovers = @(Get-CimInstance Win32_Process | Where-Object {
     $_.ExecutablePath -eq $appExe -or
