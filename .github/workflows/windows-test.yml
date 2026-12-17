@@ -95,22 +95,25 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path test-output | Out-Null
-          if (Test-Path tools/packaging/package-lock.json) {
-            npm ci --prefix tools/packaging
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Push-Location tools/packaging
+          if (Test-Path package-lock.json) {
+            npm ci
+            if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
           }
           else {
-            npm install --prefix tools/packaging
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            npm audit fix --prefix tools/packaging
+            npm install
+            if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
+            npm audit fix
             if ($LASTEXITCODE -ne 0) {
-              Copy-Item tools/packaging/package-lock.json test-output/toolchain-package-lock.json -Force
+              Copy-Item package-lock.json ../../test-output/toolchain-package-lock.json -Force
+              Pop-Location
               exit $LASTEXITCODE
             }
           }
-          Copy-Item tools/packaging/package-lock.json test-output/toolchain-package-lock.json -Force
-          npm audit --prefix tools/packaging
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item package-lock.json ../../test-output/toolchain-package-lock.json -Force
+          npm audit
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
+          Pop-Location
 
       - name: Show environment
         shell: pwsh
