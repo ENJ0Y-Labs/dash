@@ -16,8 +16,9 @@ New-Item -ItemType Directory -Force -Path (Split-Path -Parent $outputPath) | Out
 $source = [System.Drawing.Image]::FromFile($sourcePath)
 $bitmap = [System.Drawing.Bitmap]::new(256, 256, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-$iconHandle = [IntPtr]::Zero
-$stream = $null
+$pngStream = [System.IO.MemoryStream]::new()
+$fileStream = $null
+$writer = $null
 try {
   $graphics.Clear([System.Drawing.Color]::Transparent)
   $graphics.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
@@ -36,27 +37,30 @@ try {
     $height
   )
   $graphics.DrawImage($source, $destination, 0, 0, $source.Width, $source.Height, [System.Drawing.GraphicsUnit]::Pixel)
+  $bitmap.Save($pngStream, [System.Drawing.Imaging.ImageFormat]::Png)
+  $pngBytes = $pngStream.ToArray()
 
-  $iconHandle = $bitmap.GetHicon()
-  $icon = [System.Drawing.Icon]::FromHandle($iconHandle)
-  $stream = [System.IO.File]::Create($outputPath)
-  $icon.Save($stream)
-  $stream.Flush()
-  $icon.Dispose()
+  # Write a standards-compliant ICO directory with a 256x256 PNG-backed frame.
+  $fileStream = [System.IO.File]::Create($outputPath)
+  $writer = [System.IO.BinaryWriter]::new($fileStream)
+  $writer.Write([UInt16]0)
+  $writer.Write([UInt16]1)
+  $writer.Write([UInt16]1)
+  $writer.Write([byte]0) # 256 pixels is encoded as zero in ICO directory entries.
+  $writer.Write([byte]0)
+  $writer.Write([byte]0)
+  $writer.Write([byte]0)
+  $writer.Write([UInt16]1)
+  $writer.Write([UInt16]32)
+  $writer.Write([UInt32]$pngBytes.Length)
+  $writer.Write([UInt32]22)
+  $writer.Write($pngBytes)
+  $writer.Flush()
 }
 finally {
-  if ($stream) { $stream.Dispose() }
-  if ($iconHandle -ne [IntPtr]::Zero) {
-    Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public static class DashIconNativeMethods {
-  [DllImport("user32.dll", SetLastError = true)]
-  public static extern bool DestroyIcon(IntPtr handle);
-}
-"@
-    [void][DashIconNativeMethods]::DestroyIcon($iconHandle)
-  }
+  if ($writer) { $writer.Dispose() }
+  if ($fileStream) { $fileStream.Dispose() }
+  $pngStream.Dispose()
   $graphics.Dispose()
   $bitmap.Dispose()
   $source.Dispose()
