@@ -14,7 +14,7 @@ test("application package and lockfile remain on the same SemVer release", async
   assert.equal(lock.packages[""].version, pkg.version);
   assert.equal(pkg.name, "dash-desktop-pet");
   assert.equal(pkg.productName, "Dash");
-  assert.match(pkg.scripts["build:win"], /electron-builder@26\\.18\\.1/);
+  assert.match(pkg.scripts["build:win"], /electron-builder@26\.18\.1/);
 });
 
 test("Windows packaging targets a per-user x64 NSIS installer with ASAR", async () => {
