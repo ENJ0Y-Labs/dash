@@ -89,6 +89,7 @@ test("saves and restores the manually selected window position across restarts",
       status: "saved",
       revision: 1
     });
+    assert.deepEqual(harness.service.getSnapshot().windowPosition, { x: -1920, y: 140 });
     assert.equal((await harness.service.save({
       energy: 77,
       hunger: 25,
