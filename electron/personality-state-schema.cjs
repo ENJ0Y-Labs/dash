@@ -3,21 +3,16 @@ const DOCUMENT_KEYS = Object.freeze(["schemaVersion", "revision", "savedAt", "st
 const STATE_KEYS = Object.freeze(["energy", "hunger", "happiness"]);
 const UTC_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-function readExactRecord(value, expectedKeys) {
+function readDataRecord(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
 
   try {
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) return null;
 
-    const keys = Reflect.ownKeys(value);
-    if (keys.length !== expectedKeys.length ||
-        !expectedKeys.every((key) => keys.includes(key))) {
-      return null;
-    }
-
     const record = Object.create(null);
-    for (const key of expectedKeys) {
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== "string") return null;
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (!descriptor || descriptor.enumerable !== true ||
           !Object.hasOwn(descriptor, "value")) {
@@ -29,6 +24,17 @@ function readExactRecord(value, expectedKeys) {
   } catch {
     return null;
   }
+}
+
+function readExactRecord(value, expectedKeys) {
+  const record = readDataRecord(value);
+  if (!record) return null;
+  const keys = Object.keys(record);
+  if (keys.length !== expectedKeys.length ||
+      !expectedKeys.every((key) => Object.hasOwn(record, key))) {
+    return null;
+  }
+  return record;
 }
 
 function isValidNeed(value) {
@@ -59,19 +65,24 @@ function freezeDocument(record) {
 }
 
 function validatePersonalityStateDocument(value) {
-  const record = readExactRecord(value, DOCUMENT_KEYS);
-  if (!record) return Object.freeze({ status: "invalid", reason: "invalid-document-shape" });
+  const header = readDataRecord(value);
+  if (!header || !Object.hasOwn(header, "schemaVersion")) {
+    return Object.freeze({ status: "invalid", reason: "invalid-document-shape" });
+  }
 
-  if (!Number.isSafeInteger(record.schemaVersion) || record.schemaVersion < 1) {
+  if (!Number.isSafeInteger(header.schemaVersion) || header.schemaVersion < 1) {
     return Object.freeze({ status: "invalid", reason: "invalid-schema-version" });
   }
-  if (record.schemaVersion > CURRENT_SCHEMA_VERSION) {
+  if (header.schemaVersion > CURRENT_SCHEMA_VERSION) {
     return Object.freeze({
       status: "unsupported-version",
-      version: record.schemaVersion,
+      version: header.schemaVersion,
       future: true
     });
   }
+
+  const record = readExactRecord(value, DOCUMENT_KEYS);
+  if (!record) return Object.freeze({ status: "invalid", reason: "invalid-document-shape" });
   if (record.schemaVersion !== CURRENT_SCHEMA_VERSION) {
     return Object.freeze({
       status: "unsupported-version",
@@ -79,7 +90,6 @@ function validatePersonalityStateDocument(value) {
       future: false
     });
   }
-
   if (!Number.isSafeInteger(record.revision) || record.revision < 0) {
     return Object.freeze({ status: "invalid", reason: "invalid-revision" });
   }
