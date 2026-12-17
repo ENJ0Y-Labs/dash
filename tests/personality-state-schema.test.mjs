@@ -86,7 +86,8 @@ test("distinguishes a future schema version so callers can preserve it", () => {
     schemaVersion: CURRENT_SCHEMA_VERSION + 1,
     revision: 1,
     savedAt: "2026-12-16T19:30:00.000Z",
-    state: { energy: 80, hunger: 20, happiness: 70 }
+    state: { energy: 80, hunger: 20, happiness: 70 },
+    futureField: { format: "newer application" }
   });
   assert.deepEqual(result, {
     status: "unsupported-version",
