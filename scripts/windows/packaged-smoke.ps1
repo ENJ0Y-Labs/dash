@@ -225,7 +225,7 @@ function Assert-RestoredState([string]$Stage) {
   Assert-True ($renderer.csp -like "*default-src 'none'*" -and $renderer.csp -like "*script-src 'self'*") "$Stage restrictive CSP remains active"
 
   $asset = Invoke-Renderer 'JSON.stringify({src:document.querySelector(".pet-image").currentSrc,loaded:document.querySelector(".pet-image").complete,naturalWidth:document.querySelector(".pet-image").naturalWidth})' | ConvertFrom-Json
-  Write-Host "Character asset URL after $Stage: $($asset.src)"
+  Write-Host "Character asset URL after ${Stage}: $($asset.src)"
   Assert-True ($asset.src -like "app://dash/*" -and $asset.loaded -and $asset.naturalWidth -gt 0) "$Stage custom protocol serves the packaged character asset"
 
   $snapshot = Invoke-Renderer '(async()=>JSON.stringify(await window.dash.loadPersonalityState()))()' | ConvertFrom-Json
