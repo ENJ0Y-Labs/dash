@@ -95,15 +95,14 @@ test("distinguishes a future schema version so callers can preserve it", () => {
   });
 });
 
-test("reports older unsupported versions without treating them as valid version 1", () => {
+test("rejects a zero schema version as malformed metadata", () => {
   const result = validatePersonalityStateDocument({
     ...validInput(),
-    schemaVersion: CURRENT_SCHEMA_VERSION - 1
+    schemaVersion: 0
   });
   assert.deepEqual(result, {
-    status: "unsupported-version",
-    version: 0,
-    future: false
+    status: "invalid",
+    reason: "invalid-schema-version"
   });
 });
 
