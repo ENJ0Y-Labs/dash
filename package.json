@@ -1,18 +1,16 @@
 {
   "name": "dash-desktop-pet",
+  "productName": "Dash",
   "version": "0.1.0",
   "private": true,
   "description": "A sleepy anime-style cat desktop companion.",
   "main": "electron/main.js",
-  "engines": {
-    "node": ">=22.12.0"
-  },
+  "engines": { "node": ">=22.12.0" },
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "test": "node --test"
+    "test": "node --test",
+    "build:win": "npx --yes electron-builder@26.0.12 --win nsis"
   },
-  "devDependencies": {
-    "electron": "^45.7.0"
-  }
+  "devDependencies": { "electron": "^45.7.0" }
 }
