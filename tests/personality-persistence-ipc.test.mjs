@@ -123,6 +123,7 @@ test("preload exposes validated load and save methods without exposing IPC or fi
     },
     process: { argv: [] },
     URL,
+    Object,
     Promise
   });
 
@@ -154,6 +155,7 @@ test("preload rejects malformed load results and converts IPC failures into safe
       require: () => ({ contextBridge: { exposeInMainWorld(name, api) { exposed[name] = api; } }, ipcRenderer }),
       process: { argv: [] },
       URL,
+      Object,
       Promise
     });
     assert.equal(await exposed.dash.loadPersonalityState(), null);
@@ -165,6 +167,7 @@ test("preload rejects malformed load results and converts IPC failures into safe
     require: () => ({ contextBridge: { exposeInMainWorld(name, api) { exposed[name] = api; } }, ipcRenderer }),
     process: { argv: [] },
     URL,
+    Object,
     Promise
   });
   assert.equal(await exposed.dash.loadPersonalityState(), null);
