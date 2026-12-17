@@ -114,6 +114,26 @@ test("saves and restores the manually selected window position across restarts",
   }
 });
 
+test("concurrent need and window-position updates preserve both latest values", async () => {
+  const harness = await createHarness();
+  try {
+    await harness.service.load();
+    const results = await Promise.all([
+      harness.service.save({ energy: 73, hunger: 31, happiness: 84 }),
+      harness.service.saveWindowPosition({ x: 240, y: 180 })
+    ]);
+    assert.deepEqual(results.map(result => result.status), ["saved", "saved"]);
+    const document = JSON.parse(await fs.readFile(
+      path.join(harness.userDataPath, "personality-state.json"),
+      "utf8"
+    ));
+    assert.deepEqual(document.state, { energy: 73, hunger: 31, happiness: 84 });
+    assert.deepEqual(document.windowPosition, { x: 240, y: 180 });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("rejects invalid window positions without changing the current durable snapshot", async () => {
   const harness = await createHarness();
   try {
