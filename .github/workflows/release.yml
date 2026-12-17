@@ -54,16 +54,53 @@ jobs:
             throw "Dash Setup 0.1.0.exe was not present in the successful workflow artifact."
           }
 
+          function Get-ReleaseInfo {
+            param([string]$ReleaseTag)
+            $json = gh release view $ReleaseTag --json tagName,assets
+            if ($LASTEXITCODE -ne 0) { throw "Could not inspect release $ReleaseTag." }
+            return ($json | ConvertFrom-Json)
+          }
+
+          function Ensure-InstallerAssetName {
+            param(
+              [object]$ReleaseInfo,
+              [System.IO.FileInfo]$Installer,
+              [string]$ReleaseTag
+            )
+
+            $asset = $ReleaseInfo.assets | Where-Object { $_.name -eq $Installer.Name } | Select-Object -First 1
+            if ($asset) { return }
+
+            # gh release upload normalizes spaces to periods on Windows. Restore the
+            # exact installer filename required by the product release contract.
+            $normalizedName = $Installer.Name.Replace(" ", ".")
+            $asset = $ReleaseInfo.assets | Where-Object {
+              $_.name -eq $normalizedName -and $_.size -eq $Installer.Length
+            } | Select-Object -First 1
+
+            if (-not $asset) {
+              gh release upload $ReleaseTag $Installer.FullName --clobber
+              if ($LASTEXITCODE -ne 0) { throw "Could not attach the installer to release $ReleaseTag." }
+              $ReleaseInfo = Get-ReleaseInfo $ReleaseTag
+              $asset = $ReleaseInfo.assets | Where-Object { $_.name -eq $Installer.Name } | Select-Object -First 1
+              if ($asset) { return }
+              $asset = $ReleaseInfo.assets | Where-Object {
+                $_.name -eq $normalizedName -and $_.size -eq $Installer.Length
+              } | Select-Object -First 1
+            }
+
+            if (-not $asset) { throw "Release $ReleaseTag does not contain the expected installer binary." }
+
+            gh api --method PATCH "repos/ENJ0Y-Labs/dash/releases/assets/$($asset.id)" -f "name=$($Installer.Name)" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not normalize the release asset filename to $($Installer.Name)." }
+          }
+
           $tag = "v0.1.0"
           $existingRelease = gh release view $tag --json tagName,assets 2>$null
           if ($LASTEXITCODE -eq 0) {
             $releaseInfo = $existingRelease | ConvertFrom-Json
-            $assetNames = @($releaseInfo.assets | ForEach-Object { $_.name })
-            if (-not ($assetNames -contains $installer.Name)) {
-              gh release upload $tag $installer.FullName --clobber
-              if ($LASTEXITCODE -ne 0) { throw "Could not attach the installer to the existing release." }
-            }
-            Write-Host "Release $tag already exists; verified the installer asset."
+            Ensure-InstallerAssetName -ReleaseInfo $releaseInfo -Installer $installer -ReleaseTag $tag
+            Write-Host "Release $tag already exists; verified the exact installer filename."
           }
           else {
             $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
@@ -102,6 +139,8 @@ jobs:
             Set-Content -Path release-notes.md -Value $notes -Encoding utf8
             gh release create $tag $installer.FullName --verify-tag --title "Dash 0.1.0" --notes-file release-notes.md --latest
             if ($LASTEXITCODE -ne 0) { throw "GitHub Release creation failed." }
+            $publishedRelease = Get-ReleaseInfo $tag
+            Ensure-InstallerAssetName -ReleaseInfo $publishedRelease -Installer $installer -ReleaseTag $tag
 
             "Installer: $($installer.Name)" | Add-Content $env:GITHUB_STEP_SUMMARY
             "Size: $size bytes" | Add-Content $env:GITHUB_STEP_SUMMARY
