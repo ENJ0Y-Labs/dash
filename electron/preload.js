@@ -50,6 +50,71 @@ function resumeRoaming(reason = "animation") {
   return true;
 }
 
+function isValidPersonalitySnapshot(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  try {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return false;
+    const keys = Reflect.ownKeys(value);
+    const expected = ["energy", "happiness", "hunger"];
+    if (keys.length !== expected.length || !expected.every((key) => keys.includes(key))) return false;
+    return expected.every((key) => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      const current = descriptor?.value;
+      return descriptor?.enumerable === true &&
+        Object.hasOwn(descriptor, "value") &&
+        typeof current === "number" &&
+        Number.isFinite(current) &&
+        current >= 0 &&
+        current <= 100;
+    });
+  } catch {
+    return false;
+  }
+}
+
+function loadPersonalityState() {
+  return ipcRenderer.invoke("dash:load-personality-state").then((snapshot) => {
+    if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return null;
+    try {
+      const prototype = Object.getPrototypeOf(snapshot);
+      const keys = Reflect.ownKeys(snapshot);
+      if ((prototype !== Object.prototype && prototype !== null) ||
+          keys.length !== 2 || !keys.includes("state") || !keys.includes("writable") ||
+          typeof snapshot.writable !== "boolean" ||
+          !Object.hasOwn(Object.getOwnPropertyDescriptor(snapshot, "writable") ?? {}, "value") ||
+          !isValidPersonalitySnapshot(snapshot.state)) {
+        return null;
+      }
+      return Object.freeze({
+        state: Object.freeze({
+          energy: snapshot.state.energy,
+          hunger: snapshot.state.hunger,
+          happiness: snapshot.state.happiness
+        }),
+        writable: snapshot.writable
+      });
+    } catch {
+      return null;
+    }
+  }).catch(() => null);
+}
+
+function savePersonalityState(snapshot) {
+  if (!isValidPersonalitySnapshot(snapshot)) {
+    return Promise.resolve(Object.freeze({ status: "invalid" }));
+  }
+  try {
+    return ipcRenderer.invoke("dash:save-personality-state", {
+      energy: snapshot.energy,
+      hunger: snapshot.hunger,
+      happiness: snapshot.happiness
+    }).catch(() => Object.freeze({ status: "unavailable" }));
+  } catch {
+    return Promise.resolve(Object.freeze({ status: "unavailable" }));
+  }
+}
+
 function getActiveTimestamp() {
   const timestamp = ipcRenderer.sendSync("dash:get-active-timestamp");
   if (typeof timestamp !== "number" || !Number.isFinite(timestamp) || timestamp < 0) {
@@ -92,7 +157,9 @@ contextBridge.exposeInMainWorld("dash", Object.freeze({
   resumeRoaming,
   onRoamingVisibilityChanged,
   onPowerStateChanged,
-  getActiveTimestamp
+  getActiveTimestamp,
+  loadPersonalityState,
+  savePersonalityState
 }));
 
 // Exposed only when the main process explicitly enables local development diagnostics.
